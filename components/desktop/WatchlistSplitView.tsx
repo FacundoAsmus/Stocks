@@ -131,11 +131,12 @@ function WatchlistListRow({
       <span className="ml-1 shrink-0 pointer-events-none">
         <span
           className={cn(
-            "inline-block text-sm font-bold",
+            "inline-flex items-center gap-1 text-sm font-bold",
             isPos ? "text-positive" : "text-negative"
           )}
         >
           <WheelPrice value={formatPercent(stock.changePercent)} size="badge" colorClass={isPos ? "text-positive" : "text-negative"} compact />
+          <span aria-hidden="true">{isPos ? "▲" : "▼"}</span>
         </span>
       </span>
       <span aria-hidden="true" className="watchlist-lower-outline" />

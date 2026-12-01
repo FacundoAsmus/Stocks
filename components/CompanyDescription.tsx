@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { TextRevealCaret, useTypingReveal } from "@/components/TextReveal";
-import { AIStarLoader } from "@/components/AIStarLoader";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 import { AIUnavailableNotice } from "@/components/AIUnavailableNotice";
 
@@ -11,10 +10,18 @@ type DescriptionState =
   | { status: "ready"; text: string }
   | { status: "error"; text: "" };
 
-export function AISummaryLoader() {
+export function AISummaryLoader({ lines = 3 }: { lines?: number }) {
+  const widths = ["100%", "91%", "76%", "58%"];
   return (
-    <div className="flex h-20 items-center justify-start" aria-label="Loading description" role="status">
-      <AIStarLoader size="lg" label="Creating AI summary" />
+    <div className="min-h-20 space-y-2 py-1" aria-label="Loading text" role="status">
+      {Array.from({ length: lines }, (_, index) => (
+        <div
+          key={index}
+          aria-hidden="true"
+          className="h-3 animate-pulse rounded-full"
+          style={{ width: widths[index % widths.length], backgroundColor: "color-mix(in srgb, var(--color-text-muted) 22%, transparent)" }}
+        />
+      ))}
     </div>
   );
 }
@@ -63,7 +70,7 @@ export function CompanyDescription({ symbol, className = "" }: { symbol: string;
   return (
     <section className={className}>
       <h2 className="-ml-3 sm:-ml-5 mb-3 inline-flex items-center gap-2 text-xl font-semibold text-text-primary"><OptionalSvgIcon name="description" className="h-6 w-6 text-accent" />Description</h2>
-      {state.status === "loading" && <AISummaryLoader />}
+      {state.status === "loading" && <AISummaryLoader lines={4} />}
       {state.status === "ready" && <AISummaryText text={state.text} />}
       {state.status === "error" && <AIUnavailableNotice />}
     </section>

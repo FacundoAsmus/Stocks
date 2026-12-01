@@ -118,11 +118,12 @@ function RowContent({ stock }: { stock: StockSummary }) {
       <span className="flex min-w-0 flex-1 basis-0 justify-end pointer-events-none">
         <span
           className={cn(
-            "inline-block text-sm font-bold",
+            "inline-flex items-center gap-1 text-sm font-bold",
             isPos ? "text-positive" : "text-negative"
           )}
         >
           <WheelPrice value={formatPercent(stock.changePercent)} size="badge" colorClass={isPos ? "text-positive" : "text-negative"} compact />
+          <span aria-hidden="true">{isPos ? "▲" : "▼"}</span>
         </span>
       </span>
     </>
