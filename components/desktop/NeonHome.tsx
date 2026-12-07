@@ -8,10 +8,14 @@ const detail = "Neon brings market data, company research, and AI into focus.";
 const images = [
   "/images/photo-1483129804960-cb1964499894.avif",
   "/images/pexels-photo-33471680.avif",
-  "/images/360_F_302077092_zjRKUQ4TWJpuyRQG5I61YshvVy0CEoi3.jpg",
+  "/images/pexels-ira-d-k-653926-38963892.jpg",
+  "/images/177840.jpg",
+  "/images/1104533.jpg",
+  "/images/pexels-maxime-levrel-874047-6431300.jpg",
+  "/images/wall-street-0rcpvb3hcef4ry3r.jpg",
   "/images/pexels-vlada-karpovich-4451945.jpg",
-  "/images/istockphoto-617589498-612x612.jpg",
   "/images/IMG_1232.webp",
+  "/images/New_York_Stock_Exchange_-_panoramio_(2).jpg",
 ];
 const imageTreatment = "linear-gradient(90deg, rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.18) 46%, rgb(0 0 0 / 0.66)), linear-gradient(0deg, rgb(0 0 0 / 0.58), transparent 62%)";
 
