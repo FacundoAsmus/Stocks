@@ -147,6 +147,9 @@ html.light-mode {
 .neon-home-image {
   animation: neon-home-image-fade 500ms ease-out both;
 }
+.neon-home-image-crossfade {
+  transition: opacity 900ms ease-in-out;
+}
 .neon-home-letter {
   display: inline-block;
   opacity: 0;
@@ -169,6 +172,7 @@ header[data-home-landing="true"] {
 }
 @media (prefers-reduced-motion: reduce) {
   .neon-home-image,
+  .neon-home-image-crossfade,
   .neon-home-letter,
   header[data-home-landing="true"] {
     animation: none;

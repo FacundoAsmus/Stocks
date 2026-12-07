@@ -1,6 +1,19 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 const title = "See the market in a clearer light.";
 const subtitle = "Follow the numbers. Understand the story.";
 const detail = "Neon brings market data, company research, and AI into focus.";
+const images = [
+  "/images/photo-1483129804960-cb1964499894.avif",
+  "/images/pexels-photo-33471680.avif",
+  "/images/360_F_302077092_zjRKUQ4TWJpuyRQG5I61YshvVy0CEoi3.jpg",
+  "/images/pexels-vlada-karpovich-4451945.jpg",
+  "/images/istockphoto-617589498-612x612.jpg",
+  "/images/IMG_1232.webp",
+];
+const imageTreatment = "linear-gradient(90deg, rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.18) 46%, rgb(0 0 0 / 0.66)), linear-gradient(0deg, rgb(0 0 0 / 0.58), transparent 62%)";
 
 function FallingLetters({ text, startDelay }: { text: string; startDelay: number }) {
   return (
@@ -20,15 +33,60 @@ function FallingLetters({ text, startDelay }: { text: string; startDelay: number
 }
 
 export function NeonHome() {
+  const [activeImage, setActiveImage] = useState(0);
+  const [incomingImage, setIncomingImage] = useState<{ index: number; visible: boolean } | null>(null);
+
+  useEffect(() => {
+    let activeIndex = 0;
+    let rotationTimer: number;
+    let fadeTimer: number;
+    const scheduleNextImage = () => {
+      rotationTimer = window.setTimeout(() => {
+        const nextIndex = (activeIndex + 1) % images.length;
+        const preload = new window.Image();
+        preload.onload = () => {
+          setIncomingImage({ index: nextIndex, visible: false });
+          requestAnimationFrame(() => setIncomingImage({ index: nextIndex, visible: true }));
+          fadeTimer = window.setTimeout(() => {
+            activeIndex = nextIndex;
+            setActiveImage(nextIndex);
+            setIncomingImage(null);
+            scheduleNextImage();
+          }, 900);
+        };
+        preload.onerror = () => {
+          activeIndex = nextIndex;
+          setActiveImage(nextIndex);
+          scheduleNextImage();
+        };
+        preload.src = images[nextIndex];
+      }, 12_000);
+    };
+
+    scheduleNextImage();
+    return () => {
+      window.clearTimeout(rotationTimer);
+      window.clearTimeout(fadeTimer);
+    };
+  }, []);
+
   return (
     <section className="neon-home relative isolate min-h-[100svh] overflow-hidden bg-black text-white">
       <div
         aria-hidden="true"
         className="neon-home-image absolute inset-0 -z-10 bg-cover bg-center"
         style={{
-          backgroundImage: "linear-gradient(90deg, rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.18) 46%, rgb(0 0 0 / 0.66)), linear-gradient(0deg, rgb(0 0 0 / 0.58), transparent 62%), url('/images/neon-home.jpg')",
+          backgroundImage: `${imageTreatment}, url('${images[activeImage]}')`,
         }}
       />
+      {incomingImage && <div
+        aria-hidden="true"
+        className="neon-home-image-crossfade absolute inset-0 -z-10 bg-cover bg-center"
+        style={{
+          opacity: incomingImage.visible ? 1 : 0,
+          backgroundImage: `${imageTreatment}, url('${images[incomingImage.index]}')`,
+        }}
+      />}
       <div className="absolute inset-0 -z-[5] bg-[radial-gradient(ellipse_at_75%_80%,transparent_0%,rgb(0_0_0_/_0.16)_68%)]" aria-hidden="true" />
       <div className="absolute bottom-[clamp(3rem,9vh,7rem)] right-[clamp(1.5rem,7vw,8rem)] z-10 max-w-[min(62rem,84vw)] text-right">
         <h1 className="mb-4 text-[clamp(3rem,7.3vw,7rem)] font-semibold leading-[0.98] tracking-[-0.055em]">
