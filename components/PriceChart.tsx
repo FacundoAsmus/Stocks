@@ -459,6 +459,42 @@ function Digit({ ch, size = "lg", compact = false, animate = true, scale = 1 }: 
   );
 }
 
+function RollingTriangle({ positive }: { positive: boolean }) {
+  const current = positive ? "▲" : "▼";
+  const previousRef = useRef(positive);
+  const rollIdRef = useRef(0);
+  const [roll, setRoll] = useState<{ id: number; from: string; to: string; direction: "up" | "down" } | null>(null);
+
+  useLayoutEffect(() => {
+    if (previousRef.current === positive) return;
+    const previous = previousRef.current ? "▲" : "▼";
+    previousRef.current = positive;
+    setRoll({
+      id: ++rollIdRef.current,
+      from: previous,
+      to: current,
+      direction: positive ? "up" : "down",
+    });
+  }, [current, positive]);
+
+  const symbols = roll
+    ? roll.direction === "up" ? [roll.from, roll.to] : [roll.to, roll.from]
+    : [current];
+
+  return (
+    <span className="inline-block h-4 w-[0.9em] overflow-hidden align-middle" aria-hidden="true">
+      <span
+        key={roll?.id ?? "settled"}
+        className="flex flex-col items-center"
+        style={{ animation: roll ? `price-digit-roll-${roll.direction} 280ms cubic-bezier(0.22, 1, 0.36, 1) both` : "none" }}
+        onAnimationEnd={() => setRoll(active => active?.id === roll?.id ? null : active)}
+      >
+        {symbols.map((symbol, index) => <span key={index} className="block h-4 text-sm font-bold leading-4">{symbol}</span>)}
+      </span>
+    </span>
+  );
+}
+
 /* ─── Animated price display (wheels for digits, static for $ . , + - %) ── */
 export function WheelPrice({
   value,
@@ -1491,11 +1527,13 @@ export function PriceChart({
           <div style={centerPriceHeaderReadouts ? { transform: "translateY(9px)" } : undefined}>
             <span className={cn("inline-flex items-center gap-1", pctColor)}>
               <WheelPrice value={pctStr} size="sm" colorClass={pctColor} animate={!anyDrawingPlacementActive} scale={changePercentScale} />
-              <span aria-hidden="true" className="text-sm font-bold">{displayPct >= 0 ? "▲" : "▼"}</span>
+              <RollingTriangle positive={displayPct >= 0} />
             </span>
           </div>
         </div>
-        {hoverDate && <p className="mt-2 text-sm font-semibold uppercase tracking-[0.18em] text-text-muted">{currentPriceDateLabel(hoverDate)}</p>}
+        <p className="mt-2 text-sm font-semibold uppercase tracking-[0.18em] text-text-muted" style={{ visibility: hoverDate ? "visible" : "hidden" }}>
+          {hoverDate ? currentPriceDateLabel(hoverDate) : "\u00a0"}
+        </p>
       </div>
 
       {/* ── Chart area ────────────────────────────────────────────────── */}
