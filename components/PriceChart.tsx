@@ -342,29 +342,36 @@ function AnimatedCurrentPriceDate({ date }: { date: string | null }) {
   const timerRef = useRef<number | null>(null);
   const labelRef = useRef(label);
   labelRef.current = label;
+  const labelTextRef = useRef(label.text);
+  labelTextRef.current = label.text;
 
   useEffect(() => {
-    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     if (date) {
       const nextText = currentPriceDateLabel(date);
       const previousPhase = labelRef.current.phase;
-      const phase = previousPhase === "hidden" || previousPhase === "exiting" ? "entering" : "shown";
+      // Keep the entrance running while the pointer scrubs across dates. The
+      // displayed date can change, but that must not cancel its first reveal.
+      const phase = previousPhase === "hidden" || previousPhase === "exiting" ? "entering" : previousPhase;
       setLabel({ text: nextText, phase });
-      if (phase === "entering") {
-        const duration = 500 + nextText.length * 9;
-        timerRef.current = window.setTimeout(() => setLabel((previous) => previous.phase === "entering" ? { ...previous, phase: "shown" } : previous), duration);
-      }
     } else {
       const previous = labelRef.current;
       if (previous.phase !== "hidden" && previous.phase !== "exiting") {
         setLabel({ ...previous, phase: "exiting" });
-        timerRef.current = window.setTimeout(() => setLabel({ text: "", phase: "hidden" }), 500 + previous.text.length * 9);
       }
     }
+  }, [date]);
+
+  useEffect(() => {
+    if (label.phase !== "entering" && label.phase !== "exiting") return;
+    const duration = 500 + Math.max(labelTextRef.current.length, 32) * 9;
+    timerRef.current = window.setTimeout(() => {
+      if (label.phase === "entering") setLabel((previous) => previous.phase === "entering" ? { ...previous, phase: "shown" } : previous);
+      else setLabel({ text: "", phase: "hidden" });
+    }, duration);
     return () => {
       if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     };
-  }, [date]);
+  }, [label.phase]);
 
   const animating = label.phase === "entering" || label.phase === "exiting";
   return (
