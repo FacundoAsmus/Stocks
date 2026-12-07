@@ -133,6 +133,107 @@ function HeatCanvas({
   }, [height, rectangles, stocks, width]);
   return <canvas ref={ref} className={cn("absolute inset-0 h-full w-full", className)} aria-hidden="true" />;
 }
+
+function HeatmapDotGrid({
+  containerRef,
+  width,
+  height,
+}: {
+  containerRef: { current: HTMLDivElement | null };
+  width: number;
+  height: number;
+}) {
+  const ref = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    const container = containerRef.current;
+    const context = canvas?.getContext("2d", { alpha: true });
+    if (!canvas || !container || !context || !width || !height) return;
+
+    // Keep the canvas close to CSS resolution and use a sparse grid. The
+    // background is painted once; a short RAF burst runs only after pointer
+    // movement, never as a permanent animation loop.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const spacing = width < 640 ? 32 : 28;
+    const dotRadius = 0.9;
+    const waveRadius = 150;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let pointer: { x: number; y: number } | null = null;
+    let waveUntil = 0;
+    let frameId: number | null = null;
+    let lastDraw = 0;
+
+    const draw = (time: number, waveActive: boolean) => {
+      context.clearRect(0, 0, width, height);
+      context.fillStyle = "rgba(0, 0, 0, 0.58)";
+      for (let y = spacing / 2; y < height; y += spacing) {
+        for (let x = spacing / 2; x < width; x += spacing) {
+          let dotX = x;
+          let dotY = y;
+          if (waveActive && pointer) {
+            const dx = x - pointer.x;
+            const dy = y - pointer.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance > 0 && distance < waveRadius) {
+              const strength = (1 - distance / waveRadius) ** 2;
+              const offset = Math.sin(distance * 0.045 - time * 0.003) * 1.25 * strength;
+              dotX += (dx / distance) * offset;
+              dotY += (dy / distance) * offset;
+            }
+          }
+          context.beginPath();
+          context.arc(dotX, dotY, dotRadius, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+    };
+
+    const animateBriefWave = (time: number) => {
+      if (time - lastDraw >= 32) {
+        draw(time, time < waveUntil);
+        lastDraw = time;
+      }
+      if (time < waveUntil) {
+        frameId = requestAnimationFrame(animateBriefWave);
+      } else {
+        frameId = null;
+        pointer = null;
+        draw(time, false);
+      }
+    };
+
+    const handlePointerMove = (event: PointerEvent) => {
+      if (reducedMotion) return;
+      const bounds = container.getBoundingClientRect();
+      pointer = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
+      waveUntil = performance.now() + 360;
+      if (frameId === null) frameId = requestAnimationFrame(animateBriefWave);
+    };
+    const handlePointerLeave = () => {
+      waveUntil = 0;
+      if (frameId !== null) cancelAnimationFrame(frameId);
+      frameId = null;
+      pointer = null;
+      draw(performance.now(), false);
+    };
+
+    draw(0, false);
+    container.addEventListener("pointermove", handlePointerMove, { passive: true });
+    container.addEventListener("pointerleave", handlePointerLeave, { passive: true });
+    return () => {
+      container.removeEventListener("pointermove", handlePointerMove);
+      container.removeEventListener("pointerleave", handlePointerLeave);
+      if (frameId !== null) cancelAnimationFrame(frameId);
+    };
+  }, [containerRef, height, width]);
+
+  return <canvas ref={ref} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />;
+}
+
 function LoadingHeatCanvas({ group, width, height }: { group: string; width: number; height: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -350,7 +451,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
         {loading && !stocks.length && <LoadingHeatCanvas group={activeGroup} width={size.width} height={size.height} />}
         {!!previousStocks?.length && isTransitioning && previousRectangles && <HeatCanvas stocks={previousStocks} rectangles={previousRectangles} width={size.width} height={size.height} className="heatmap-fade-out" />}
         {!!stocks.length && !error && <HeatCanvas key={activeGroup} stocks={stocks} rectangles={rectangles} width={size.width} height={size.height} className={isTransitioning ? "heatmap-fade-in" : undefined} />}
-        {!!stocks.length && !error && <div className="heatmap-dot-grid absolute inset-0 pointer-events-none" aria-hidden="true" />}
+        {!!stocks.length && !error && <HeatmapDotGrid containerRef={areaRef} width={size.width} height={size.height} />}
         {!loading && !error && <div className="absolute inset-0">
           {stocks.map((stock) => {
             const rect = rectangles.get(stock.symbol);
@@ -392,7 +493,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
       </div>
       </>}
       </div>
-      <style>{`.heatmap-dot-grid { background-image: radial-gradient(rgb(0 0 0 / 0.58) 1px, transparent 1.15px); background-size: 14px 14px; opacity: 0.8; } @keyframes heatmap-fade-out { 0% { opacity: 1; } 30% { opacity: .95; } 60% { opacity: .75; } 80% { opacity: .3; } 100% { opacity: 0; } } @keyframes heatmap-fade-in { 0% { opacity: 0; } 30% { opacity: .5; } 60% { opacity: .8; } 80% { opacity: .95; } 100% { opacity: 1; } } .heatmap-fade-out, .heatmap-fade-in { animation: 1200ms cubic-bezier(.4, 0, .2, 1) both; } .heatmap-fade-out { animation-name: heatmap-fade-out; } .heatmap-fade-in { animation-name: heatmap-fade-in; } @media (prefers-reduced-motion: reduce) { .heatmap-tile, .heatmap-fade-out, .heatmap-fade-in { animation: none !important; transition: none !important; } }`}</style>
+      <style>{`@keyframes heatmap-fade-out { 0% { opacity: 1; } 30% { opacity: .95; } 60% { opacity: .75; } 80% { opacity: .3; } 100% { opacity: 0; } } @keyframes heatmap-fade-in { 0% { opacity: 0; } 30% { opacity: .5; } 60% { opacity: .8; } 80% { opacity: .95; } 100% { opacity: 1; } } .heatmap-fade-out, .heatmap-fade-in { animation: 1200ms cubic-bezier(.4, 0, .2, 1) both; } .heatmap-fade-out { animation-name: heatmap-fade-out; } .heatmap-fade-in { animation-name: heatmap-fade-in; } @media (prefers-reduced-motion: reduce) { .heatmap-tile, .heatmap-fade-out, .heatmap-fade-in { animation: none !important; transition: none !important; } }`}</style>
     </section>
   );
 }
