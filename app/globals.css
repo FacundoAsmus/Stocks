@@ -960,6 +960,23 @@ html.light-mode .mobile-watchlist-row-separator {
 /* Desktop watchlist page only: swap the overall page background in light
    mode: the detail panel is pure white and the list panel is a soft grey. */
 html.light-mode .watchlist-desktop-root { background: var(--color-white); }
+@media (min-width: 1024px) {
+  /* Temporary desktop-only watchlist background test. Flip this layer alone
+     so the watchlist content and layout stay in their normal orientation. */
+  .watchlist-test-background {
+    position: relative;
+    isolation: isolate;
+  }
+  .watchlist-test-background::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: url("/images/watchlist-test-background.jpeg") center / cover no-repeat;
+    transform: scaleX(-1);
+  }
+}
 /* Desktop watchlist page only: the star/add-to-watchlist button, news
    cards, stock sentiment, analyst recommendations, and the fundamentals
    ("market indicator") tiles all use the shared .bg-black class, which
