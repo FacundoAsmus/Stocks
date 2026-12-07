@@ -181,7 +181,7 @@ function PanelLoader({ label }: { label: string }) {
 
 function DesktopWatchlistSkeleton() {
   return (
-    <div className="watchlist-desktop-root watchlist-test-background flex w-full" style={{ height: "calc(100dvh - var(--header-height, 0px))" }} aria-label="Loading watchlist" role="status">
+    <div className="watchlist-desktop-root flex w-full" style={{ height: "calc(100dvh - var(--header-height, 0px))" }} aria-label="Loading watchlist" role="status">
       <div className="desktop-alert-glass desktop-list-holder m-3 flex w-[23%] shrink-0 flex-col overflow-hidden rounded-3xl border border-white/15">
         <div className="shrink-0 px-6 pb-4 pt-6">
           <div className="mb-3 h-3 w-20 animate-pulse rounded-full bg-panel-muted" />
@@ -527,7 +527,7 @@ export function WatchlistSplitView() {
   if (listError && !displayedStocks.length) return <ErrorState title="Watchlist unavailable" message={listError} />;
 
   return (
-    <div className="watchlist-desktop-root watchlist-test-background flex w-full" style={{ height: "calc(100dvh - var(--header-height, 0px))" }}>
+    <div className="watchlist-desktop-root flex w-full" style={{ height: "calc(100dvh - var(--header-height, 0px))" }}>
       {/* Left: 1/4 — its own rounded, distinctly-shaded card holding the title + list.
           Background: #0e0e0e dark / var(--color-white) light (see .watchlist-list-panel in globals.css).
           Page background behind it: #ececec in light mode (.watchlist-desktop-root). */}

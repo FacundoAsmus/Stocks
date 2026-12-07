@@ -157,7 +157,7 @@ function HeatmapDotGrid({
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const spacing = width < 640 ? 40 : 36;
+    const spacing = width < 640 ? 36 : 32;
     const dotRadius = 1;
     const waveRadius = 200;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -166,7 +166,7 @@ function HeatmapDotGrid({
 
     const draw = (time: number, waveActive: boolean) => {
       context.clearRect(0, 0, width, height);
-      context.fillStyle = "rgba(0, 0, 0, 0.58)";
+      context.fillStyle = "rgba(0, 0, 0, 0.638)";
       for (let y = spacing / 2; y < height; y += spacing) {
         for (let x = spacing / 2; x < width; x += spacing) {
           let dotX = x;
@@ -177,7 +177,7 @@ function HeatmapDotGrid({
             const distance = Math.sqrt(dx * dx + dy * dy);
             if (distance > 0 && distance < waveRadius) {
               const strength = (1 - distance / waveRadius) ** 2;
-              const offset = Math.sin(distance * 0.035 - time * 0.006) * 6 * strength;
+              const offset = Math.sin(distance * 0.035 - time * 0.006) * 7 * strength;
               dotX += (dx / distance) * offset;
               dotY += (dy / distance) * offset;
             }
