@@ -337,6 +337,48 @@ function currentPriceDateLabel(dateStr: string): string {
   return `${weekday} • ${day} • ${time}`;
 }
 
+function AnimatedCurrentPriceDate({ date }: { date: string | null }) {
+  const [label, setLabel] = useState<{ text: string; phase: "hidden" | "entering" | "shown" | "exiting" }>({ text: "", phase: "hidden" });
+  const timerRef = useRef<number | null>(null);
+  const labelRef = useRef(label);
+  labelRef.current = label;
+
+  useEffect(() => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    if (date) {
+      const nextText = currentPriceDateLabel(date);
+      const phase = labelRef.current.phase === "hidden" || labelRef.current.phase === "exiting" ? "entering" : labelRef.current.phase;
+      setLabel({ text: nextText, phase });
+      const duration = 350 + nextText.length * 6;
+      timerRef.current = window.setTimeout(() => setLabel((previous) => previous.phase === "entering" ? { ...previous, phase: "shown" } : previous), duration);
+    } else {
+      const previous = labelRef.current;
+      if (previous.phase !== "hidden" && previous.phase !== "exiting") {
+        setLabel({ ...previous, phase: "exiting" });
+        timerRef.current = window.setTimeout(() => setLabel({ text: "", phase: "hidden" }), 350 + previous.text.length * 6);
+      }
+    }
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, [date]);
+
+  const animating = label.phase === "entering" || label.phase === "exiting";
+  return (
+    <p className="mt-2 min-h-4 text-xs font-normal uppercase tracking-[0.18em] text-text-muted" aria-live="off">
+      {label.phase === "hidden" ? "\u00a0" : Array.from(label.text).map((letter, index) => (
+        <span
+          key={`${index}-${letter}`}
+          className={animating ? `neon-home-letter${label.phase === "exiting" ? " neon-home-letter-exit" : ""}` : undefined}
+          style={animating ? { animationDelay: `${index * 6}ms` } : undefined}
+        >
+          {letter === " " ? "\u00a0" : letter}
+        </span>
+      ))}
+    </p>
+  );
+}
+
 /* ─── X-axis tick labels ─────────────────────────────────────────────────── */
 function xAxisLabel(dateStr: string, period: ChartPeriod): string {
   const d = new Date(dateStr);
@@ -1531,9 +1573,7 @@ export function PriceChart({
             </span>
           </div>
         </div>
-        <p className="mt-2 text-sm font-semibold uppercase tracking-[0.18em] text-text-muted" style={{ visibility: hoverDate ? "visible" : "hidden" }}>
-          {hoverDate ? currentPriceDateLabel(hoverDate) : "\u00a0"}
-        </p>
+        <AnimatedCurrentPriceDate date={hoverDate} />
       </div>
 
       {/* ── Chart area ────────────────────────────────────────────────── */}

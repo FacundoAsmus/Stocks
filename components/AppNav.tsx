@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Home as HomeIcon } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
@@ -195,7 +194,6 @@ function DesktopSettingsPanel({ onClose, anchorRef }: { onClose: () => void; anc
 }
 
 const navItems = [
-  { href: "/", label: "Home", icon: "home" as const },
   { href: "/market", label: "Market", icon: "market" as const },
   { href: "/watchlist", label: "Watchlist", icon: "watchlist" as const },
   { href: "/conversations", label: "Conversations", icon: "conversations" as const },
@@ -237,9 +235,7 @@ export function AppNav({ variant = "full" }: AppNavProps) {
                 ? "border-accent bg-accent text-on-accent"
                 : "border-transparent bg-transparent text-accent group-hover:border-transparent"
             )}>
-              {item.icon === "home"
-                ? <HomeIcon className="h-5 w-5" aria-hidden="true" />
-                : <OptionalSvgIcon name={item.icon} selected={isActive} className="h-5 w-5" colorClassName={isActive ? "text-on-accent" : "text-accent"} />}
+              <OptionalSvgIcon name={item.icon} selected={isActive} className="h-5 w-5" colorClassName={isActive ? "text-on-accent" : "text-accent"} />
             </span>
             <span>{item.label}</span>
           </Link>

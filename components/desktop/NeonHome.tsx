@@ -33,16 +33,18 @@ function FallingLetters({ text, startDelay }: { text: string; startDelay: number
 }
 
 export function NeonHome() {
-  const [activeImage, setActiveImage] = useState(0);
+  const [activeImage, setActiveImage] = useState<number | null>(null);
   const [incomingImage, setIncomingImage] = useState<{ index: number; visible: boolean } | null>(null);
 
   useEffect(() => {
-    let activeIndex = 0;
+    let activeIndex = Math.floor(Math.random() * images.length);
     let rotationTimer: number;
     let fadeTimer: number;
+    setActiveImage(activeIndex);
     const scheduleNextImage = () => {
       rotationTimer = window.setTimeout(() => {
-        const nextIndex = (activeIndex + 1) % images.length;
+        const offset = 1 + Math.floor(Math.random() * (images.length - 1));
+        const nextIndex = (activeIndex + offset) % images.length;
         const preload = new window.Image();
         preload.onload = () => {
           setIncomingImage({ index: nextIndex, visible: false });
@@ -72,13 +74,13 @@ export function NeonHome() {
 
   return (
     <section className="neon-home relative isolate min-h-[100svh] overflow-hidden bg-black text-white">
-      <div
+      {activeImage !== null && <div
         aria-hidden="true"
         className="neon-home-image absolute inset-0 -z-10 bg-cover bg-center"
         style={{
           backgroundImage: `${imageTreatment}, url('${images[activeImage]}')`,
         }}
-      />
+      />}
       {incomingImage && <div
         aria-hidden="true"
         className="neon-home-image-crossfade absolute inset-0 -z-10 bg-cover bg-center"
