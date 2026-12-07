@@ -151,21 +151,18 @@ function HeatmapDotGrid({
     const context = canvas?.getContext("2d", { alpha: true });
     if (!canvas || !container || !context || !width || !height) return;
 
-    // Keep the canvas close to CSS resolution and use a sparse grid. The
-    // background is painted once; a short RAF burst runs only after pointer
-    // movement, never as a permanent animation loop.
+    // Keep the canvas close to CSS resolution and use a sparse grid. Redraw
+    // at most once per frame while the pointer moves; it stays static at rest.
     const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
     context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const spacing = width < 640 ? 32 : 28;
-    const dotRadius = 0.9;
-    const waveRadius = 150;
+    const spacing = width < 640 ? 40 : 36;
+    const dotRadius = 1;
+    const waveRadius = 200;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let pointer: { x: number; y: number } | null = null;
-    let waveUntil = 0;
     let frameId: number | null = null;
-    let lastDraw = 0;
 
     const draw = (time: number, waveActive: boolean) => {
       context.clearRect(0, 0, width, height);
@@ -180,7 +177,7 @@ function HeatmapDotGrid({
             const distance = Math.sqrt(dx * dx + dy * dy);
             if (distance > 0 && distance < waveRadius) {
               const strength = (1 - distance / waveRadius) ** 2;
-              const offset = Math.sin(distance * 0.045 - time * 0.003) * 1.25 * strength;
+              const offset = Math.sin(distance * 0.035 - time * 0.006) * 6 * strength;
               dotX += (dx / distance) * offset;
               dotY += (dy / distance) * offset;
             }
@@ -192,29 +189,18 @@ function HeatmapDotGrid({
       }
     };
 
-    const animateBriefWave = (time: number) => {
-      if (time - lastDraw >= 32) {
-        draw(time, time < waveUntil);
-        lastDraw = time;
-      }
-      if (time < waveUntil) {
-        frameId = requestAnimationFrame(animateBriefWave);
-      } else {
-        frameId = null;
-        pointer = null;
-        draw(time, false);
-      }
-    };
-
     const handlePointerMove = (event: PointerEvent) => {
-      if (reducedMotion) return;
+      if (reducedMotion || event.pointerType === "touch") return;
       const bounds = container.getBoundingClientRect();
       pointer = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
-      waveUntil = performance.now() + 360;
-      if (frameId === null) frameId = requestAnimationFrame(animateBriefWave);
+      if (frameId === null) {
+        frameId = requestAnimationFrame((time) => {
+          frameId = null;
+          draw(time, true);
+        });
+      }
     };
     const handlePointerLeave = () => {
-      waveUntil = 0;
       if (frameId !== null) cancelAnimationFrame(frameId);
       frameId = null;
       pointer = null;
