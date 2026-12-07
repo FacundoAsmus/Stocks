@@ -328,6 +328,15 @@ export function tooltipLabel(dateStr: string, period: ChartPeriod): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
+function currentPriceDateLabel(dateStr: string): string {
+  if (dateStr === "prev") return "Yesterday";
+  const date = new Date(dateStr);
+  const weekday = date.toLocaleDateString("en-US", { weekday: "short" });
+  const day = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+  return `${weekday} • ${day} • ${time}`;
+}
+
 /* ─── X-axis tick labels ─────────────────────────────────────────────────── */
 function xAxisLabel(dateStr: string, period: ChartPeriod): string {
   const d = new Date(dateStr);
@@ -573,7 +582,7 @@ export function PriceChart({
   currentPrice,
   currentChangePercent,
   previousClose,
-  initialPeriod = "1D",
+  initialPeriod = "1M",
   heightClassName = "h-[320px]",
   priceIndent,
   hideCursorDateTooltip = false,
@@ -1480,12 +1489,13 @@ export function PriceChart({
         <div className={cn("flex gap-3", centerPriceHeaderReadouts ? "items-center" : "items-end")}>
           <WheelPrice value={priceStr} size="lg" animate={!anyDrawingPlacementActive} />
           <div style={centerPriceHeaderReadouts ? { transform: "translateY(9px)" } : undefined}>
-            <WheelPrice value={pctStr} size="sm" colorClass={pctColor} animate={!anyDrawingPlacementActive} scale={changePercentScale} />
+            <span className={cn("inline-flex items-center gap-1", pctColor)}>
+              <WheelPrice value={pctStr} size="sm" colorClass={pctColor} animate={!anyDrawingPlacementActive} scale={changePercentScale} />
+              <span aria-hidden="true" className="text-sm font-bold">{displayPct >= 0 ? "▲" : "▼"}</span>
+            </span>
           </div>
         </div>
-        <p className="mt-2 text-sm text-text-muted">
-          {hoverDate ? tooltipLabel(hoverDate, period) : "Current price"}
-        </p>
+        {hoverDate && <p className="mt-2 text-sm font-semibold uppercase tracking-[0.18em] text-text-muted">{currentPriceDateLabel(hoverDate)}</p>}
       </div>
 
       {/* ── Chart area ────────────────────────────────────────────────── */}

@@ -184,7 +184,7 @@ export function SearchBar() {
       return;
     }
 
-    if (pathname === "/") {
+    if (pathname === "/market") {
       window.dispatchEvent(new CustomEvent("market-preview-symbol", { detail: cleanSymbol }));
       return;
     }

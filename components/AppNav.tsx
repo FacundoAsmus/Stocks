@@ -194,7 +194,7 @@ function DesktopSettingsPanel({ onClose, anchorRef }: { onClose: () => void; anc
 }
 
 const navItems = [
-  { href: "/", label: "Market", icon: "market" as const },
+  { href: "/market", label: "Market", icon: "market" as const },
   { href: "/watchlist", label: "Watchlist", icon: "watchlist" as const },
   { href: "/conversations", label: "Conversations", icon: "conversations" as const },
   { href: "/profile", label: "Profile", icon: "profile" as const },
@@ -216,7 +216,7 @@ export function AppNav({ variant = "full" }: AppNavProps) {
   }, []);
 
   const links = navItems.map((item) => {
-        const isActive = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <Link
             key={item.href}
