@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const title = "See the market in a clearer light.";
+const title = "Learn Wallstreet";
 const subtitle = "Follow the numbers. Understand the story.";
 const detail = "Neon brings market data, company research, and AI into focus.";
 const images = [
@@ -23,7 +23,7 @@ function FallingLetters({ text, startDelay }: { text: string; startDelay: number
           key={`${letter}-${index}`}
           aria-hidden="true"
           className="neon-home-letter"
-          style={{ animationDelay: `${startDelay + index * 6}ms` }}
+          style={{ animationDelay: `${startDelay + index * 9}ms` }}
         >
           {letter === " " ? "\u00a0" : letter}
         </span>
@@ -90,8 +90,8 @@ export function NeonHome() {
         }}
       />}
       <div className="absolute inset-0 -z-[5] bg-[radial-gradient(ellipse_at_75%_80%,transparent_0%,rgb(0_0_0_/_0.16)_68%)]" aria-hidden="true" />
-      <div className="absolute bottom-[clamp(3rem,9vh,7rem)] right-[clamp(1.5rem,7vw,8rem)] z-10 max-w-[min(62rem,84vw)] text-right">
-        <h1 className="mb-4 text-[clamp(3rem,7.3vw,7rem)] font-semibold leading-[0.98] tracking-[-0.055em]">
+      <div className="absolute bottom-[clamp(1.5rem,4vh,3rem)] right-[clamp(1.5rem,7vw,8rem)] z-10 max-w-[min(62rem,84vw)] text-right">
+        <h1 className="mb-4 text-[clamp(2.8rem,6.7vw,6.4rem)] font-semibold leading-[0.98] tracking-[-0.055em]">
           <FallingLetters text={title} startDelay={700} />
         </h1>
         <p className="mb-3 text-[clamp(1.25rem,2.25vw,2rem)] font-medium leading-tight tracking-[-0.025em]">

@@ -347,15 +347,18 @@ function AnimatedCurrentPriceDate({ date }: { date: string | null }) {
     if (timerRef.current !== null) window.clearTimeout(timerRef.current);
     if (date) {
       const nextText = currentPriceDateLabel(date);
-      const phase = labelRef.current.phase === "hidden" || labelRef.current.phase === "exiting" ? "entering" : labelRef.current.phase;
+      const previousPhase = labelRef.current.phase;
+      const phase = previousPhase === "hidden" || previousPhase === "exiting" ? "entering" : "shown";
       setLabel({ text: nextText, phase });
-      const duration = 350 + nextText.length * 6;
-      timerRef.current = window.setTimeout(() => setLabel((previous) => previous.phase === "entering" ? { ...previous, phase: "shown" } : previous), duration);
+      if (phase === "entering") {
+        const duration = 500 + nextText.length * 9;
+        timerRef.current = window.setTimeout(() => setLabel((previous) => previous.phase === "entering" ? { ...previous, phase: "shown" } : previous), duration);
+      }
     } else {
       const previous = labelRef.current;
       if (previous.phase !== "hidden" && previous.phase !== "exiting") {
         setLabel({ ...previous, phase: "exiting" });
-        timerRef.current = window.setTimeout(() => setLabel({ text: "", phase: "hidden" }), 350 + previous.text.length * 6);
+        timerRef.current = window.setTimeout(() => setLabel({ text: "", phase: "hidden" }), 500 + previous.text.length * 9);
       }
     }
     return () => {
@@ -370,7 +373,7 @@ function AnimatedCurrentPriceDate({ date }: { date: string | null }) {
         <span
           key={`${index}-${letter}`}
           className={animating ? `neon-home-letter${label.phase === "exiting" ? " neon-home-letter-exit" : ""}` : undefined}
-          style={animating ? { animationDelay: `${index * 6}ms` } : undefined}
+          style={animating ? { animationDelay: `${index * 9}ms` } : undefined}
         >
           {letter === " " ? "\u00a0" : letter}
         </span>
