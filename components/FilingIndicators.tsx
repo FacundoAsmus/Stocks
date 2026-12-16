@@ -6,7 +6,7 @@ import { formatCompact, formatPercent } from "@/lib/format";
 import { WheelPrice } from "@/components/PriceChart";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 
-type FilingIndicator = {
+export type FilingIndicator = {
   year: number;
   revenue: number | null;
   debt: number | null;
@@ -17,6 +17,7 @@ type FilingIndicator = {
   freeCashFlow: number | null;
 };
 
+export type FilingCategory = "growth" | "financial-health" | "cash-flows";
 type IndicatorKey = "revenue" | "debt" | "netMargin" | "capex" | "researchAndDevelopment" | "freeCashFlow";
 
 function DebtEquityRange({ indicators, debtEquityRatio }: { indicators: FilingIndicator[]; debtEquityRatio?: number | string | null }) {
@@ -195,20 +196,35 @@ function AnnualIndicatorChart({
   );
 }
 
-export function FilingIndicators({ symbol, compact = false, includeExtendedMetrics = false, debtEquityRatio }: { symbol: string; compact?: boolean; includeExtendedMetrics?: boolean; debtEquityRatio?: number | string | null }) {
+export function FilingIndicators({ symbol, compact = false, includeExtendedMetrics: includeExtendedMetricsProp = false, debtEquityRatio, data, category, bare = false }: {
+  symbol: string;
+  compact?: boolean;
+  includeExtendedMetrics?: boolean;
+  debtEquityRatio?: number | string | null;
+  /** Already-fetched filing data (the Fundamentals section loads it once for all tabs). */
+  data?: FilingIndicator[] | null;
+  /** Controlled tab from the Fundamentals section; hides this component's own selector. */
+  category?: FilingCategory;
+  /** Drop the card background/padding when nested in another section. */
+  bare?: boolean;
+}) {
   const sectionRef = useRef<HTMLElement>(null);
   const [started, setStarted] = useState(false);
-  const [indicators, setIndicators] = useState<FilingIndicator[] | null>(null);
-  const [activeCategory, setActiveCategory] = useState<"growth" | "financial-health" | "cash-flows">("growth");
+  const [fetchedIndicators, setIndicators] = useState<FilingIndicator[] | null>(null);
+  const [ownCategory, setActiveCategory] = useState<FilingCategory>("growth");
+  const indicators = data !== undefined ? data : fetchedIndicators;
+  const activeCategory = category ?? ownCategory;
+  const includeExtendedMetrics = includeExtendedMetricsProp || category !== undefined;
 
   useEffect(() => {
+    if (data !== undefined) return;
     const controller = new AbortController();
     fetch(`/api/filing-indicators?symbol=${encodeURIComponent(symbol)}`, { signal: controller.signal })
       .then((response) => response.ok ? response.json() as Promise<{ indicators?: FilingIndicator[] }> : { indicators: [] })
-      .then((data) => { if (!controller.signal.aborted) setIndicators(data.indicators ?? []); })
+      .then((payload) => { if (!controller.signal.aborted) setIndicators(payload.indicators ?? []); })
       .catch(() => { if (!controller.signal.aborted) setIndicators([]); });
     return () => controller.abort();
-  }, [symbol]);
+  }, [symbol, data]);
 
   useEffect(() => {
     const element = sectionRef.current;
@@ -236,12 +252,12 @@ export function FilingIndicators({ symbol, compact = false, includeExtendedMetri
   if (indicators !== null && !hasAnyChart) return null;
 
   return (
-    <section ref={sectionRef} className="mt-6 rounded-xl bg-black p-5" aria-label="SEC filing indicators">
+    <section ref={sectionRef} className={bare ? "" : "mt-6 rounded-xl bg-black p-5"} aria-label="SEC filing indicators">
       {indicators === null ? (
         <p className="py-10 text-center text-sm text-text-muted">Loading SEC filing data…</p>
       ) : (
         <div className="space-y-8">
-          {includeExtendedMetrics && (
+          {includeExtendedMetrics && category === undefined && (
       <div className={`filing-category-selector chart-period-selector-glass relative mx-auto flex max-w-full items-center rounded-full p-1 ${compact ? "filing-category-selector--compact" : ""}`}>
               <span
                 className="filing-category-indicator"

@@ -1,10 +1,9 @@
 import type { RefObject } from "react";
 
 import { AddToWatchlistButton } from "@/components/AddToWatchlistButton";
-import { AnalystSection } from "@/components/AnalystSection";
 import { CompanyDescription } from "@/components/CompanyDescription";
-import { FundamentalsGrid } from "@/components/FundamentalsGrid";
-import { FilingIndicators } from "@/components/FilingIndicators";
+import { FundamentalsSection } from "@/components/FundamentalsSection";
+import { WallStreetSection } from "@/components/WallStreetSection";
 import { DesktopEarningsCalendar } from "@/components/desktop/DesktopEarningsCalendar";
 import { MarketSentiment } from "@/components/MarketSentiment";
 import { NewsCard } from "@/components/NewsCard";
@@ -104,30 +103,25 @@ export function DesktopStockDetail({
         <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
 
         {!isEtf && (
-          <AnalystSection
+          <WallStreetSection
             recommendations={stock.recommendations}
             priceTarget={stock.priceTarget}
             currentPrice={currentPrice}
+            earnings={stock.earnings}
+            twoColumns
+            calendarButton={<DesktopEarningsCalendar symbol={stock.symbol} earnings={stock.earnings} containerRef={earningsCalendarContainerRef} />}
           />
         )}
 
-        <FundamentalsGrid
+        <FundamentalsSection
+          symbol={stock.symbol}
+          name={stock.profile.name ?? stock.symbol}
           metrics={metrics}
           marketCap={stock.profile.marketCapitalization}
           currentPrice={currentPrice}
-          stockSymbol={stock.symbol}
-          stockName={stock.profile.name ?? stock.symbol}
           isEtf={isEtf}
-          show52WeekRange={watchlistDetailHeader}
+          wide
         />
-
-        {!isEtf && (
-          <div className="flex justify-end -mb-4">
-            <DesktopEarningsCalendar symbol={stock.symbol} earnings={stock.earnings} containerRef={earningsCalendarContainerRef} />
-          </div>
-        )}
-
-        {!isEtf && <FilingIndicators symbol={stock.symbol} includeExtendedMetrics={watchlistDetailHeader} debtEquityRatio={metrics?.debtEquityRatio ?? metrics?.debtToEquityRatio ?? metrics?.totalDebtToEquity} />}
 
         <section className="px-5">
           <div className="mb-4 flex items-end justify-between">

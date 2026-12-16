@@ -5,9 +5,10 @@ import type { MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { AddToWatchlistButton } from "@/components/AddToWatchlistButton";
-import { AnalystSection } from "@/components/AnalystSection";
-import { FundamentalsGrid } from "@/components/FundamentalsGrid";
-import { FilingIndicators } from "@/components/FilingIndicators";
+import { FundamentalsSection } from "@/components/FundamentalsSection";
+import { PriceStats } from "@/components/PriceStats";
+import { WallStreetSection } from "@/components/WallStreetSection";
+import { SectionJumpBar } from "@/components/mobile/SectionJumpBar";
 import { MarketSentiment } from "@/components/MarketSentiment";
 import { PriceChart, PriceHistoryLoadingAnimation } from "@/components/PriceChart";
 import { CompanyDescription } from "@/components/CompanyDescription";
@@ -27,6 +28,9 @@ import { isUsEquityMarketOpen } from "@/lib/usMarketHours";
 import { shortCompanyName } from "@/lib/shortCompanyName";
 import { subscribeToMarketRefresh } from "@/lib/marketRefresh";
 import type { StockDetail } from "@/types/stock";
+
+// Jumping to a section leaves room for the sticky section bar above it.
+const SECTION_SCROLL_MARGIN = "scroll-mt-[calc(env(safe-area-inset-top)+4rem)]";
 
 interface MobileStockPageProps {
   stock: StockDetail;
@@ -244,31 +248,25 @@ export function MobileStockPage(props: MobileStockPageProps) {
           />
         </div>
 
+        {/* The sticky bar lives in the same container as the sections, so it
+            stays pinned all the way down the page. */}
         <div className="flex flex-col gap-4 px-2 mt-4">
-          <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
-
-          {!isEtf && (
-            <AnalystSection
-              recommendations={stock.recommendations}
-              priceTarget={stock.priceTarget}
-              currentPrice={currentPrice}
-            />
-          )}
-
-          <FundamentalsGrid
-            metrics={metrics}
-            marketCap={stock.profile.marketCapitalization}
-            currentPrice={currentPrice}
-            stockSymbol={stock.symbol}
-            stockName={stock.profile.name ?? stock.symbol}
-            isEtf={isEtf}
-            show52WeekRange
-          />
-
-          {!isEtf && <FilingIndicators symbol={stock.symbol} compact includeExtendedMetrics debtEquityRatio={metrics?.debtEquityRatio ?? metrics?.debtToEquityRatio ?? metrics?.totalDebtToEquity} />}
+          <SectionJumpBar sections={[
+            { id: "stock-overview", label: "Overview" },
+            ...((stock.news.length > 0 || stock.newsUnavailable) ? [{ id: "stock-news", label: "News" }] : []),
+            ...(!isEtf ? [{ id: "stock-wall-street", label: "Wall Street" }] : []),
+            { id: "stock-fundamentals", label: "Fundamentals" },
+            { id: "stock-description", label: "Description" },
+          ]} />
+          <div id="stock-overview" className={SECTION_SCROLL_MARGIN}>
+            <PriceStats quote={stock.quote} metrics={metrics} currentPrice={currentPrice} />
+            <div className="mt-4">
+              <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+            </div>
+          </div>
 
           {(stock.news.length > 0 || stock.newsUnavailable) && (
-            <section className="px-3">
+            <section id="stock-news" className={`px-3 ${SECTION_SCROLL_MARGIN}`}>
               <h2 className="-ml-3 mb-1 inline-flex items-center gap-2 text-xl font-semibold text-text-primary"><OptionalSvgIcon name="news" className="h-6 w-6 text-accent" />News</h2>
               {stock.newsUnavailable ? <AIUnavailableNotice /> : <>
                 <NewsSummary symbol={stock.symbol} companyName={stock.profile.name ?? stock.symbol} articles={stock.news} />
@@ -283,7 +281,34 @@ export function MobileStockPage(props: MobileStockPageProps) {
             </section>
           )}
 
-          <CompanyDescription symbol={stock.symbol} className="px-3" />
+          {!isEtf && (
+            <div id="stock-wall-street" className={SECTION_SCROLL_MARGIN}>
+              <WallStreetSection
+                recommendations={stock.recommendations}
+                priceTarget={stock.priceTarget}
+                currentPrice={currentPrice}
+                earnings={stock.earnings}
+              />
+            </div>
+          )}
+
+          <div id="stock-fundamentals" className={SECTION_SCROLL_MARGIN}>
+            <FundamentalsSection
+              symbol={stock.symbol}
+              name={stock.profile.name ?? stock.symbol}
+              metrics={metrics}
+              marketCap={stock.profile.marketCapitalization}
+              currentPrice={currentPrice}
+              isEtf={isEtf}
+              compact
+              hide52WeekRows
+              excludeLabels={["Average Volume", "Beta"]}
+            />
+          </div>
+
+          <div id="stock-description" className={SECTION_SCROLL_MARGIN}>
+            <CompanyDescription symbol={stock.symbol} className="px-3" />
+          </div>
         </div>
         </>}
       </div>

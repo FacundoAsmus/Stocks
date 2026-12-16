@@ -99,7 +99,10 @@ export function FundamentalsGrid({
   stockSymbol = "",
   stockName = "",
   isEtf = false,
-  show52WeekRange = false
+  show52WeekRange = false,
+  embedded = false,
+  wide = false,
+  excludeLabels = []
 }: {
   metrics?: Record<string, MetricValue>;
   marketCap?: number;
@@ -108,6 +111,12 @@ export function FundamentalsGrid({
   stockName?: string;
   isEtf?: boolean;
   show52WeekRange?: boolean;
+  /** Inside the Fundamentals section's Valuation tab: no own heading, no 52W bar. */
+  embedded?: boolean;
+  /** PC: Valuation on the left, size/trading/52W on the right. */
+  wide?: boolean;
+  /** Labels shown elsewhere on the page (e.g. phone price stats). */
+  excludeLabels?: string[];
 }) {
   const pe = toNumber(metrics?.peTTM ?? metrics?.peNormalizedAnnual);
   const forwardPe = toNumber(metrics?.forwardPE ?? null);        // ✅ correct Finnhub field
@@ -190,13 +199,13 @@ export function FundamentalsGrid({
   const ETF_EXCLUDED_LABELS = new Set([
     "Market Cap", "P/E Ratio", "Forward P/E", "PEG", "EPS", "Dividend Yield"
   ]);
-  const visibleItems = isEtf ? items.filter(item => !ETF_EXCLUDED_LABELS.has(item.label)) : items;
+  const visibleItems = (isEtf ? items.filter(item => !ETF_EXCLUDED_LABELS.has(item.label)) : items)
+    .filter((item) => !excludeLabels.includes(item.label));
   const groupItems = (labels: string[]) => labels
     .map((label) => visibleItems.find((item) => item.label === label))
     .filter((item): item is FundamentalItem => item !== undefined);
-  const volumeItems = groupItems(["Market Cap", "Average Volume", "Beta"]);
-  const ratioItems = groupItems(["P/E Ratio", "Forward P/E", "PEG", "EPS"]);
-  const dividendItem = visibleItems.find((item) => item.label === "Dividend Yield");
+  const valuationItems = groupItems(["P/E Ratio", "Forward P/E", "PEG", "EPS", "Dividend Yield"]);
+  const tradingItems = groupItems(["Market Cap", "Average Volume", "Beta"]);
   const rangeItems = show52WeekRange ? [] : groupItems(["52W Low", "52W High"]);
 
   const renderMetricRow = (item: FundamentalItem) => (
@@ -215,31 +224,36 @@ export function FundamentalsGrid({
 
   return (
     <section>
-      <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-semibold text-text-primary">
-        <OptionalSvgIcon name="indicators" className="h-6 w-6" colorClassName="text-accent" />Indicators
-      </h2>
-      <div className="mx-5 mt-2 space-y-4">
-        {volumeItems.length > 0 && (
+      {!embedded && (
+        <h2 className="mb-3 inline-flex items-center gap-2 text-xl font-semibold text-text-primary">
+          <OptionalSvgIcon name="indicators" className="h-6 w-6" colorClassName="text-accent" />Indicators
+        </h2>
+      )}
+      <div className={wide ? "grid gap-8 xl:grid-cols-2 xl:gap-x-12" : embedded ? "space-y-8" : "mx-5 mt-2 space-y-8"}>
+        {valuationItems.length > 0 && (
           <div>
-            <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">Volume</h3>
-            {volumeItems.map(renderMetricRow)}
+            <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">Valuation</h3>
+            {valuationItems.map(renderMetricRow)}
           </div>
         )}
-        {ratioItems.length > 0 && (
-          <div className="pt-4">
-            <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">Ratio</h3>
-            {ratioItems.map(renderMetricRow)}
-          </div>
-        )}
-        {dividendItem && <div className="pt-2">{renderMetricRow(dividendItem)}</div>}
-        {rangeItems.length > 0 && (
-          <div className="border-t border-border-subtle pt-2">
-            <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">52W Range</h3>
-            {rangeItems.map(renderMetricRow)}
+        {(tradingItems.length > 0 || rangeItems.length > 0) && (
+          <div className="space-y-8">
+            {tradingItems.length > 0 && (
+              <div>
+                <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">Size and trading</h3>
+                {tradingItems.map(renderMetricRow)}
+              </div>
+            )}
+            {rangeItems.length > 0 && (
+              <div>
+                <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">52W Range</h3>
+                {rangeItems.map(renderMetricRow)}
+              </div>
+            )}
           </div>
         )}
       </div>
-      {show52WeekRange && high52 !== null && low52 !== null && high52 >= low52 && (
+      {show52WeekRange && !embedded && high52 !== null && low52 !== null && high52 >= low52 && (
         <div className="mx-5 mt-2">
           <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-accent">52W Range</p>
           {(() => {
