@@ -19,8 +19,31 @@ import { WheelPrice } from "@/components/PriceChart";
 import { subscribeToMarketRefresh } from "@/lib/marketRefresh";
 import { revealSparklineOnDataChange } from "@/lib/sparklineReveal";
 import { StockComparisonView, type ComparisonDetailPayload } from "@/components/desktop/StockComparisonView";
+import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 
 const STORAGE_KEY = "market-lens-watchlist";
+const LIST_COLLAPSED_KEY = "market-lens-watchlist-list-collapsed";
+// Shared easing/duration for the list panel collapse + expand.
+const PANEL_TRANSITION = "560ms cubic-bezier(0.22, 1, 0.36, 1)";
+
+// Small round button used for the list panel's collapse (full screen) and
+// re-open controls. Icons come from public/icons (fullscreen.svg, sidebar.svg).
+function PanelToggleButton({ icon, label, onClick, className }: { icon: string; label: string; onClick: () => void; className?: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={cn(
+        "flex h-9 w-9 items-center justify-center rounded-full text-text-muted transition-[background-color,color,transform,opacity] duration-200 hover:bg-white/10 hover:text-text-primary active:scale-90",
+        className
+      )}
+    >
+      <OptionalSvgIcon name={icon} className="h-[18px] w-[18px]" colorClassName="text-current" />
+    </button>
+  );
+}
 
 type StockDetail = Awaited<ReturnType<typeof getStockDetail>>;
 type DetailPayload = {
@@ -277,6 +300,15 @@ export function WatchlistSplitView() {
   const pendingSymbolsRef = useRef<string[] | null>(null);
   const removalTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasLoadedListRef = useRef(false);
+  // Left list panel collapsed ("full screen" detail view). Remembered per browser.
+  const [isListCollapsed, setIsListCollapsed] = useState(false);
+  useEffect(() => {
+    setIsListCollapsed(window.localStorage.getItem(LIST_COLLAPSED_KEY) === "1");
+  }, []);
+  function setListCollapsed(collapsed: boolean) {
+    setIsListCollapsed(collapsed);
+    window.localStorage.setItem(LIST_COLLAPSED_KEY, collapsed ? "1" : "0");
+  }
 
   // ── Load watchlist symbols + summaries (same approach as components/Watchlist.tsx) ──
   useEffect(() => {
@@ -527,11 +559,42 @@ export function WatchlistSplitView() {
   if (listError && !displayedStocks.length) return <ErrorState title="Watchlist unavailable" message={listError} />;
 
   return (
-    <div className="watchlist-desktop-root flex w-full" style={{ height: "calc(100dvh - var(--header-height, 0px))" }}>
-      {/* Left: 1/4 — its own rounded, distinctly-shaded card holding the title + list.
-          Background: #0e0e0e dark / var(--color-white) light (see .watchlist-list-panel in globals.css).
+    <div className="watchlist-desktop-root flex w-full [container-type:inline-size]" style={{ height: "calc(100dvh - var(--header-height, 0px))" }}>
+      {/* Left: 1/4 — collapsible. The outer rail animates its width between
+          the open panel (23% + margins) and a slim strip holding the re-open
+          button; the panel itself keeps a fixed width (23cqw of the root) and
+          slides/fades out, so its contents never squash mid-animation. */}
+      <div
+        className="relative h-full shrink-0 overflow-hidden"
+        style={{ width: isListCollapsed ? "3.75rem" : "calc(23cqw + 1.5rem)", transition: `width ${PANEL_TRANSITION}` }}
+      >
+        <PanelToggleButton
+          icon="sidebar"
+          label="Show watchlist"
+          onClick={() => setListCollapsed(false)}
+          className={cn(
+            "absolute left-3 top-3 z-10",
+            isListCollapsed ? "opacity-100 delay-200" : "pointer-events-none opacity-0"
+          )}
+        />
+      {/* Background: #0e0e0e dark / var(--color-white) light (see .watchlist-list-panel in globals.css).
           Page background behind it: #ececec in light mode (.watchlist-desktop-root). */}
-      <div className="desktop-alert-glass desktop-list-holder m-3 flex w-[23%] shrink-0 flex-col overflow-hidden rounded-3xl border border-white/15">
+      <div
+        aria-hidden={isListCollapsed}
+        inert={isListCollapsed}
+        className="desktop-alert-glass desktop-list-holder absolute inset-y-0 left-0 z-20 m-3 flex w-[23cqw] flex-col overflow-hidden rounded-3xl border border-white/15"
+        style={{
+          transform: isListCollapsed ? "translateX(calc(-100% - 1.5rem))" : "translateX(0)",
+          opacity: isListCollapsed ? 0 : 1,
+          transition: `transform ${PANEL_TRANSITION}, opacity 420ms ease`,
+        }}
+      >
+        <PanelToggleButton
+          icon="fullscreen"
+          label="Full screen"
+          onClick={() => setListCollapsed(true)}
+          className="absolute right-3 top-3 z-10"
+        />
         <div className="shrink-0 px-6 pb-4 pt-6">
           <p className="mt-2 text-3xl font-semibold tracking-normal text-text-primary">Your Stocks</p>
           <h1 className="text-sm font-medium uppercase tracking-[0.18em] text-accent">Watchlist</h1>
@@ -598,6 +661,7 @@ export function WatchlistSplitView() {
           )}
         </Reorder.Group>
       </div>
+      </div>
 
       {/* Right: 3/4 — the individual stock page for whichever row is selected.
           Keeps the page's normal background. Loads in place via
@@ -606,7 +670,7 @@ export function WatchlistSplitView() {
           full height) so the AI panel and the earnings-calendar sheet — both
           absolutely positioned against it — are confined to this column no
           matter how far the inner content is scrolled. */}
-      <div ref={detailColumnRef} className="relative w-3/4 h-full">
+      <div ref={detailColumnRef} className="relative h-full min-w-0 flex-1">
         <div ref={detailPanelRef} className="no-scrollbar relative h-full overflow-y-auto">
           {comparisonSymbol ? (
             isDetailLoading || !detail ? (
