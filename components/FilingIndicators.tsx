@@ -45,7 +45,7 @@ function DebtEquityRange({ indicators, debtEquityRatio }: { indicators: FilingIn
         <OptionalSvgIcon name="capex" className="h-5 w-5" colorClassName="text-accent" />Debt to equity
       </p>
       <div className="mb-1 flex items-center gap-3 text-text-primary">
-        <WheelPrice value={`${ratio.toFixed(2)}x`} size="xs" compact />
+        <WheelPrice value={`${ratio.toFixed(2)}x`} size="xs" compact scale={2} />
         <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ color: band.color, backgroundColor: `color-mix(in srgb, ${band.color} 14%, transparent)` }}>{band.label}</span>
       </div>
       {debt !== null && equity !== null && (
@@ -138,7 +138,7 @@ function AnnualIndicatorChart({
         {icon && <OptionalSvgIcon name={icon} className="h-5 w-5" colorClassName="text-accent" />}{title}
       </p>
       <div className="mb-5 flex items-baseline gap-2 text-text-primary">
-        <WheelPrice value={displayedValue === null ? "N/A" : formatValue(displayedValue)} size="xs" compact />
+        <WheelPrice value={displayedValue === null ? "N/A" : formatValue(displayedValue)} size="xs" compact scale={2} />
         {change !== null && (
           <span className={`text-sm font-semibold ${changeIsGood ? "text-positive" : "text-negative"}`}>
             {change >= 0 ? "+" : ""}{change.toFixed(1)}{valueFormat === "percent" ? " pts" : "%"}

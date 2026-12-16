@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
+import { WheelPrice } from "@/components/PriceChart";
 import { OPEN_EARNINGS_QUARTER_EVENT, todayStr } from "@/lib/earnings";
 import { formatCurrency } from "@/lib/format";
 import type { AnalystRecommendation, EarningsEvent, PriceTarget } from "@/types/stock";
@@ -271,7 +272,8 @@ function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
     <div>
       <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-accent">EPS by quarter</p>
       <div className="mb-3 flex items-baseline gap-2">
-        <span className="text-2xl font-semibold text-text-primary">{formatCurrency(shown.value)}</span>
+        {/* Same rolling digits as the other chart readouts; xs × 2 keeps the 24px semibold size. */}
+        <WheelPrice value={formatCurrency(shown.value)} size="xs" compact scale={2} />
         <span className="text-sm text-text-muted">
           Q{shown.event.quarter} {shown.event.year}{shown.estimate ? " · estimate" : ""}
         </span>
