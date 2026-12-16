@@ -214,6 +214,7 @@ export function WallStreetSection({
         <div className={twoColumns ? "grid gap-8 xl:grid-cols-2 xl:gap-12" : "space-y-8"}>
           <Analysts recommendations={recommendations} priceTarget={priceTarget} currentPrice={currentPrice} />
           <Earnings earnings={earnings} calendarButton={calendarButton} />
+          <EpsChart earnings={earnings} />
         </div>
       ) : (
         <Analysts recommendations={recommendations} priceTarget={priceTarget} currentPrice={currentPrice} />
