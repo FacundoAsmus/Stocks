@@ -5,7 +5,7 @@ import type { RefObject } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
-import { todayStr } from "@/lib/earnings";
+import { OPEN_EARNINGS_QUARTER_EVENT, todayStr } from "@/lib/earnings";
 import { formatCompact, formatCurrency } from "@/lib/format";
 import { WEEKDAYS } from "@/components/mobile/EarningsCalendarButton";
 import { WheelPrice } from "@/components/PriceChart";
@@ -250,6 +250,17 @@ export function DesktopEarningsCalendar({
   const [quarterClosing, setQuarterClosing] = useState(false);
   const today = todayStr();
   const [year, setYear] = useState(() => new Date().getFullYear());
+
+  // The Wall Street section's quarter tiles open a quarter directly.
+  useEffect(() => {
+    function onOpenQuarter(e: Event) {
+      const date = (e as CustomEvent<{ date?: string }>).detail?.date;
+      const match = earnings.find((event) => event.date === date);
+      if (match) { setQuarterClosing(false); setSelected(match); }
+    }
+    window.addEventListener(OPEN_EARNINGS_QUARTER_EVENT, onOpenQuarter);
+    return () => window.removeEventListener(OPEN_EARNINGS_QUARTER_EVENT, onOpenQuarter);
+  }, [earnings]);
 
   useLayoutEffect(() => {
     if (!open && !selected) return;

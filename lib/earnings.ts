@@ -1,5 +1,8 @@
 import type { EarningsEvent } from "@/types/stock";
 
+/** Window event that opens one quarter's earnings detail: detail = { date }. */
+export const OPEN_EARNINGS_QUARTER_EVENT = "open-earnings-quarter";
+
 // "Today" as a YYYY-MM-DD string, for comparing against event.date strings.
 export function todayStr() {
   return new Date().toISOString().slice(0, 10);

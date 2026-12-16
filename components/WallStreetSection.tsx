@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
-import { todayStr } from "@/lib/earnings";
+import { OPEN_EARNINGS_QUARTER_EVENT, todayStr } from "@/lib/earnings";
 import { formatCurrency } from "@/lib/format";
 import type { AnalystRecommendation, EarningsEvent, PriceTarget } from "@/types/stock";
 
@@ -12,7 +12,7 @@ import type { AnalystRecommendation, EarningsEvent, PriceTarget } from "@/types/
 const RATINGS = [
   { key: "strongBuy", label: "Strong Buy", color: "var(--color-positive)" },
   { key: "buy", label: "Buy", color: "#6fdc72" },
-  { key: "hold", label: "Hold", color: "#5b6370" },
+  { key: "hold", label: "Hold", color: "#facc15" },
   { key: "sell", label: "Sell", color: "color-mix(in srgb, var(--color-negative) 60%, transparent)" },
   { key: "strongSell", label: "Strong Sell", color: "var(--color-negative)" },
 ] as const;
@@ -121,6 +121,8 @@ function Earnings({ earnings, calendarButton }: { earnings: EarningsEvent[]; cal
     .slice(-4);
   if (!next && reported.length === 0) return null;
   const days = next ? daysUntil(next.date) : null;
+  // Opens the same quarter detail card as the earnings calendar.
+  const openQuarter = (date: string) => window.dispatchEvent(new CustomEvent(OPEN_EARNINGS_QUARTER_EVENT, { detail: { date } }));
   const when = next ? hourLabel(next.hour) : null;
 
   return (
@@ -130,7 +132,7 @@ function Earnings({ earnings, calendarButton }: { earnings: EarningsEvent[]; cal
         {calendarButton && <div className="-mt-1">{calendarButton}</div>}
       </div>
       {next && (
-        <div className="flex items-center gap-3 rounded-2xl border border-border-subtle bg-panel px-4 py-3">
+        <button type="button" onClick={() => openQuarter(next.date)} className="glow-card flex w-full items-center gap-3 px-5 py-3.5 text-left">
           <OptionalSvgIcon name="calendar" className="h-6 w-6 shrink-0 text-accent" />
           <div className="min-w-0">
             <p className="text-lg font-semibold text-text-primary">
@@ -142,7 +144,8 @@ function Earnings({ earnings, calendarButton }: { earnings: EarningsEvent[]; cal
               {next.epsEstimate !== null ? ` · EPS estimate ${formatCurrency(next.epsEstimate)}` : ""}
             </p>
           </div>
-        </div>
+          <span aria-hidden="true" className="watchlist-lower-outline" />
+        </button>
       )}
       {reported.length > 0 && (
         <>
@@ -154,11 +157,18 @@ function Earnings({ earnings, calendarButton }: { earnings: EarningsEvent[]; cal
               const beat = actual >= estimate;
               const surprise = estimate !== 0 ? ((actual - estimate) / Math.abs(estimate)) * 100 : null;
               return (
-                <div key={event.date} className="rounded-xl border border-border-subtle bg-panel px-1 py-2.5 text-center">
+                <button
+                  key={event.date}
+                  type="button"
+                  onClick={() => openQuarter(event.date)}
+                  aria-label={`Q${event.quarter} ${event.year}: ${beat ? "beat" : "missed"} the EPS estimate. Open quarter`}
+                  className="glow-card px-1 py-3 text-center"
+                >
                   <p className="text-xs text-text-muted">Q{event.quarter} {String(event.year).slice(-2)}</p>
                   <p className={`text-base font-semibold ${beat ? "text-positive" : "text-negative"}`}>{beat ? "Beat" : "Miss"}</p>
                   {surprise !== null && <p className="text-[11px] text-text-muted">{surprise >= 0 ? "+" : ""}{surprise.toFixed(1)}%</p>}
-                </div>
+                  <span aria-hidden="true" className="watchlist-lower-outline" />
+                </button>
               );
             })}
           </div>

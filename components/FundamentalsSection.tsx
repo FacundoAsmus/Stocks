@@ -130,6 +130,7 @@ export function FundamentalsSection({
           data={filings}
           category={tab}
           bare
+          sideBySide={wide}
           debtEquityRatio={debtEquityRatio}
         />
       )}

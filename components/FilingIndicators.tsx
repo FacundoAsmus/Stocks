@@ -102,7 +102,8 @@ function AnnualIndicatorChart({
   indicators,
   started,
   compact = false,
-  valueFormat = "currency"
+  valueFormat = "currency",
+  sideBySide = false
 }: {
   title: string;
   icon?: string;
@@ -112,6 +113,8 @@ function AnnualIndicatorChart({
   /** Phone stock pages use a shorter chart while retaining all interactions. */
   compact?: boolean;
   valueFormat?: "currency" | "percent";
+  /** PC Fundamentals: charts sit next to each other, so no wide bleed. */
+  sideBySide?: boolean;
 }) {
   const [animated, setAnimated] = useState(false);
   const [hoveredValue, setHoveredValue] = useState<number | null>(null);
@@ -142,13 +145,13 @@ function AnnualIndicatorChart({
       <div className="mb-5 text-text-primary">
         <WheelPrice value={displayedValue === null ? "N/A" : formatValue(displayedValue)} size="xs" compact />
       </div>
-      <div className={`relative w-full ${compact ? "h-52" : "h-[19.2rem]"} border-y border-border-subtle lg:-mx-5 lg:w-[calc(100%+2.5rem)]`}>
+      <div className={`relative w-full ${compact ? "h-52" : sideBySide ? "h-64" : "h-[19.2rem]"} border-y border-border-subtle ${sideBySide ? "" : "lg:-mx-5 lg:w-[calc(100%+2.5rem)]"}`}>
         <div
           className="absolute inset-x-0 border-t border-border-subtle"
           style={hasNegativeValues ? { top: baseline } : { bottom: baseline }}
           aria-hidden
         />
-        <div className="mx-auto h-full w-full lg:w-3/5">
+        <div className={`mx-auto h-full w-full ${sideBySide ? "" : "lg:w-3/5"}`}>
           <div className="grid h-full grid-flow-col auto-cols-fr">
             {indicators.map((indicator) => {
             const value = indicator[field];
@@ -196,7 +199,7 @@ function AnnualIndicatorChart({
   );
 }
 
-export function FilingIndicators({ symbol, compact = false, includeExtendedMetrics: includeExtendedMetricsProp = false, debtEquityRatio, data, category, bare = false }: {
+export function FilingIndicators({ symbol, compact = false, includeExtendedMetrics: includeExtendedMetricsProp = false, debtEquityRatio, data, category, bare = false, sideBySide = false }: {
   symbol: string;
   compact?: boolean;
   includeExtendedMetrics?: boolean;
@@ -207,6 +210,8 @@ export function FilingIndicators({ symbol, compact = false, includeExtendedMetri
   category?: FilingCategory;
   /** Drop the card background/padding when nested in another section. */
   bare?: boolean;
+  /** PC: lay this tab's charts out next to each other. */
+  sideBySide?: boolean;
 }) {
   const sectionRef = useRef<HTMLElement>(null);
   const [started, setStarted] = useState(false);
@@ -285,14 +290,14 @@ export function FilingIndicators({ symbol, compact = false, includeExtendedMetri
               })}
             </div>
           )}
-          <div className="space-y-8">
+          <div className={sideBySide ? `grid items-start gap-10 ${activeCategory === "cash-flows" ? "grid-cols-3" : "grid-cols-2"}` : "space-y-8"}>
             {(!includeExtendedMetrics || activeCategory === "growth") && (
               <>
                 {includeExtendedMetrics && indicators.some((indicator) => indicator.revenue !== null) && (
-                  <AnnualIndicatorChart title="Revenue" icon="capex" field="revenue" valueFormat="currency" indicators={indicators} started={started} compact={compact} />
+                  <AnnualIndicatorChart title="Revenue" icon="capex" field="revenue" valueFormat="currency" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
                 )}
                 {includeExtendedMetrics && indicators.some((indicator) => indicator.netMargin !== null) && (
-                  <AnnualIndicatorChart title="Net margin" icon="capex" field="netMargin" valueFormat="percent" indicators={indicators} started={started} compact={compact} />
+                  <AnnualIndicatorChart title="Net margin" icon="capex" field="netMargin" valueFormat="percent" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
                 )}
               </>
             )}
@@ -300,20 +305,20 @@ export function FilingIndicators({ symbol, compact = false, includeExtendedMetri
               <>
               <DebtEquityRange indicators={indicators} debtEquityRatio={debtEquityRatio} />
               {indicators.some((indicator) => indicator.debt !== null) && (
-                <AnnualIndicatorChart title="Debt" icon="capex" field="debt" valueFormat="currency" indicators={indicators} started={started} compact={compact} />
+                <AnnualIndicatorChart title="Debt" icon="capex" field="debt" valueFormat="currency" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
               )}
               </>
             )}
             {(!includeExtendedMetrics || activeCategory === "cash-flows") && (
               <>
                 {indicators.some((indicator) => indicator.capex !== null) && (
-                  <AnnualIndicatorChart title="CapEx" icon="capex" field="capex" indicators={indicators} started={started} compact={compact} />
+                  <AnnualIndicatorChart title="CapEx" icon="capex" field="capex" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
                 )}
                 {indicators.some((indicator) => indicator.researchAndDevelopment !== null) && (
-                  <AnnualIndicatorChart title="R&D" icon="capex" field="researchAndDevelopment" indicators={indicators} started={started} compact={compact} />
+                  <AnnualIndicatorChart title="R&D" icon="capex" field="researchAndDevelopment" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
                 )}
                 {indicators.some((indicator) => indicator.freeCashFlow !== null) && (
-                  <AnnualIndicatorChart title="Free cash flow" icon="capex" field="freeCashFlow" indicators={indicators} started={started} compact={compact} />
+                  <AnnualIndicatorChart title="Free cash flow" icon="capex" field="freeCashFlow" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
                 )}
               </>
             )}

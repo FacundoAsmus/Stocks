@@ -1101,3 +1101,17 @@ html.light-mode .market-icon-frame,
 html.light-mode img[class*="object-contain"][class*="border"] {
   background-color: var(--color-white) !important;
 }
+
+/* Card material borrowed from the desktop 1/4 watchlist rows: tinted glass
+   over a solid base, with the glossy rim drawn by .watchlist-lower-outline. */
+.glow-card {
+  position: relative;
+  border-radius: 1.5rem;
+  background: linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54)), #000;
+  transition: filter 160ms ease;
+}
+html.light-mode .glow-card {
+  background: linear-gradient(145deg, rgb(var(--white-rgb) / 0.27), rgba(241,248,255,0.17) 52%, rgba(218,237,251,0.24)), var(--color-white);
+}
+button.glow-card:hover { filter: brightness(1.12); }
+button.glow-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }

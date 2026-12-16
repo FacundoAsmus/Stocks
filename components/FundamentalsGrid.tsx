@@ -255,44 +255,7 @@ export function FundamentalsGrid({
       </div>
       {show52WeekRange && !embedded && high52 !== null && low52 !== null && high52 >= low52 && (
         <div className="mx-5 mt-2">
-          <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-accent">52W Range</p>
-          {(() => {
-            // Low is at the left and high is at the right, like a range scale.
-            const position = high52 === low52 ? 50 : ((currentPrice - low52) / (high52 - low52)) * 100;
-            const clampedPosition = Math.max(0, Math.min(100, position));
-            // Stock sentiment colors the filled portion from its current score.
-            // Use one color across this full-width range, inverse toward red at 52W high.
-            const color = invertedSentimentColor(clampedPosition);
-            const glow = color.replace("rgb(", "rgba(").replace(")", ", 0.42)");
-            return (
-              <div className="w-full">
-                <div className="mb-3 flex items-center justify-between gap-3 text-xl font-semibold text-text-primary">
-                  <span>{formatCurrency(low52)}</span>
-                  <span>{formatCurrency(high52)}</span>
-                </div>
-                <div className="relative h-2 w-full rounded-full bg-panel-muted">
-                  <div className="h-full w-full rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 10px ${glow}` }} />
-                  <span
-                    className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                    style={{ left: `${clampedPosition}%`, backgroundColor: "var(--color-range-marker)" }}
-                    aria-label={`Current price ${formatCurrency(currentPrice)}, position ${Math.round(clampedPosition)}% of the 52 week range`}
-                    title={`Current price: ${formatCurrency(currentPrice)}`}
-                  />
-                </div>
-                <div className="relative mt-2 h-7">
-                  <span
-                    className="absolute top-0 whitespace-nowrap text-xl font-semibold text-text-primary"
-                    style={{
-                      left: `${clampedPosition}%`,
-                      transform: clampedPosition <= 5 ? "translateX(0)" : clampedPosition >= 95 ? "translateX(-100%)" : "translateX(-50%)",
-                    }}
-                  >
-                    {formatCurrency(currentPrice)}
-                  </span>
-                </div>
-              </div>
-            );
-          })()}
+          <FiftyTwoWeekRange low52={low52} high52={high52} currentPrice={currentPrice} />
         </div>
       )}
       {selectedIndicator && typeof document !== "undefined" && createPortal(
@@ -329,5 +292,51 @@ export function FundamentalsGrid({
         document.body
       )}
     </section>
+  );
+}
+
+/** 52-week range: label, low and high at the ends, a bar, and today's price under the marker. */
+export function FiftyTwoWeekRange({ low52, high52, currentPrice, title = "52W Range" }: { low52: number; high52: number; currentPrice: number; title?: string }) {
+  return (
+    <div>
+      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-accent">{title}</p>
+      {(() => {
+        // Low is at the left and high is at the right, like a range scale.
+        const position = high52 === low52 ? 50 : ((currentPrice - low52) / (high52 - low52)) * 100;
+        const clampedPosition = Math.max(0, Math.min(100, position));
+        // Stock sentiment colors the filled portion from its current score.
+        // Use one color across this full-width range, inverse toward red at 52W high.
+        const color = invertedSentimentColor(clampedPosition);
+        const glow = color.replace("rgb(", "rgba(").replace(")", ", 0.42)");
+        return (
+          <div className="w-full">
+            <div className="mb-3 flex items-center justify-between gap-3 text-xl font-semibold text-text-primary">
+              <span>{formatCurrency(low52)}</span>
+              <span>{formatCurrency(high52)}</span>
+            </div>
+            <div className="relative h-2 w-full rounded-full bg-panel-muted">
+              <div className="h-full w-full rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 10px ${glow}` }} />
+              <span
+                className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                style={{ left: `${clampedPosition}%`, backgroundColor: "var(--color-range-marker)" }}
+                aria-label={`Current price ${formatCurrency(currentPrice)}, position ${Math.round(clampedPosition)}% of the 52 week range`}
+                title={`Current price: ${formatCurrency(currentPrice)}`}
+              />
+            </div>
+            <div className="relative mt-2 h-7">
+              <span
+                className="absolute top-0 whitespace-nowrap text-xl font-semibold text-text-primary"
+                style={{
+                  left: `${clampedPosition}%`,
+                  transform: clampedPosition <= 12 ? "translateX(0)" : clampedPosition >= 88 ? "translateX(-100%)" : "translateX(-50%)",
+                }}
+              >
+                {formatCurrency(currentPrice)}
+              </span>
+            </div>
+          </div>
+        );
+      })()}
+    </div>
   );
 }

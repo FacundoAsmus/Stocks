@@ -6,7 +6,7 @@ import { FundamentalsSection } from "@/components/FundamentalsSection";
 import { WallStreetSection } from "@/components/WallStreetSection";
 import { DesktopEarningsCalendar } from "@/components/desktop/DesktopEarningsCalendar";
 import { MarketSentiment } from "@/components/MarketSentiment";
-import { NewsCard } from "@/components/NewsCard";
+import { NewsTile } from "@/components/NewsCard";
 import { NewsSummary } from "@/components/NewsSummary";
 import { PriceChart } from "@/components/PriceChart";
 import { StockLogo } from "@/components/StockLogo";
@@ -130,9 +130,9 @@ export function DesktopStockDetail({
             </div>
           </div>
           {stock.newsUnavailable ? <AIUnavailableNotice /> : stock.news.length > 0 && <NewsSummary symbol={stock.symbol} companyName={stock.profile.name ?? stock.symbol} articles={stock.news} />}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-5 xl:grid-cols-4">
             {stock.news.length ? (
-              stock.news.map((article) => <NewsCard key={article.id} article={article} />)
+              stock.news.map((article) => <NewsTile key={article.id} article={article} />)
             ) : stock.newsUnavailable ? null : (
               <div className="rounded-md  p-5 text-sm text-text-muted">
                 No recent Finnhub news was available for this symbol.
