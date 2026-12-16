@@ -342,8 +342,6 @@ function AnimatedCurrentPriceDate({ date }: { date: string | null }) {
   const timerRef = useRef<number | null>(null);
   const labelRef = useRef(label);
   labelRef.current = label;
-  const labelTextRef = useRef(label.text);
-  labelTextRef.current = label.text;
 
   useEffect(() => {
     if (date) {
@@ -363,7 +361,8 @@ function AnimatedCurrentPriceDate({ date }: { date: string | null }) {
 
   useEffect(() => {
     if (label.phase !== "entering" && label.phase !== "exiting") return;
-    const duration = 500 + Math.max(labelTextRef.current.length, 32) * 9;
+    // Matches the 500ms neon-home-letter-drop animation in globals.css.
+    const duration = 500;
     timerRef.current = window.setTimeout(() => {
       if (label.phase === "entering") setLabel((previous) => previous.phase === "entering" ? { ...previous, phase: "shown" } : previous);
       else setLabel({ text: "", phase: "hidden" });
@@ -374,17 +373,18 @@ function AnimatedCurrentPriceDate({ date }: { date: string | null }) {
   }, [label.phase]);
 
   const animating = label.phase === "entering" || label.phase === "exiting";
+  // The whole label moves as one piece. Animating letter by letter made parts
+  // that change while scrubbing (e.g. the day on 1M) restart on their own.
   return (
     <p className="mt-2 min-h-4 text-xs font-normal uppercase tracking-[0.18em] text-text-muted" aria-live="off">
-      {label.phase === "hidden" ? "\u00a0" : Array.from(label.text).map((letter, index) => (
+      {label.phase === "hidden" ? "\u00a0" : (
         <span
-          key={`${index}-${letter}`}
-          className={animating ? `neon-home-letter${label.phase === "exiting" ? " neon-home-letter-exit" : ""}` : undefined}
-          style={animating ? { animationDelay: `${index * 9}ms` } : undefined}
+          key={label.phase}
+          className={animating ? `neon-home-letter${label.phase === "exiting" ? " neon-home-letter-exit" : ""}` : "inline-block"}
         >
-          {letter === " " ? "\u00a0" : letter}
+          {label.text}
         </span>
-      ))}
+      )}
     </p>
   );
 }
