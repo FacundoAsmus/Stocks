@@ -1,3 +1,4 @@
+import { DesktopOnly, MobileOnly } from "@/components/ResponsiveOnly";
 import { notFound } from "next/navigation";
 
 import { ErrorState } from "@/components/ErrorState";
@@ -32,19 +33,19 @@ export default async function StockPage({ params }: StockPageProps) {
     return (
       <>
       {/* Mobile stock page */}
-      <div className="stock-page-real-frame min-h-screen rounded-t-3xl border border-white/15 bg-background shadow-2xl lg:hidden">
+      <MobileOnly className="stock-page-real-frame min-h-screen rounded-t-3xl border border-white/15 bg-background shadow-2xl">
         <MobileStockPage
           stock={stock}
           currentPrice={currentPrice}
           sentiment={sentiment}
           metrics={metrics}
         />
-      </div>
+      </MobileOnly>
 
       {/* Desktop stock page (direct navigation — e.g. from search, market, or portfolio.
           The watchlist page itself no longer routes here on desktop; see
           components/desktop/WatchlistSplitView.tsx for that merged view.) */}
-      <div className="hidden lg:block">
+      <DesktopOnly>
         <div className="mx-auto w-full max-w-7xl px-4 pt-8 pb-24 sm:px-6 lg:px-8">
           <DesktopStockDetail
             stock={stock}
@@ -53,7 +54,7 @@ export default async function StockPage({ params }: StockPageProps) {
             metrics={metrics}
           />
         </div>
-      </div>
+      </DesktopOnly>
       </>
     );
   } catch (error) {
