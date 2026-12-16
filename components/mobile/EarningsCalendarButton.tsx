@@ -8,9 +8,7 @@ import { formatCompact, formatCurrency } from "@/lib/format";
 import { WheelPrice } from "@/components/PriceChart";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
-import {
-  todayStr
-} from "@/lib/earnings";
+import { OPEN_EARNINGS_QUARTER_EVENT, todayStr } from "@/lib/earnings";
 import type { EarningsEvent } from "@/types/stock";
 
 export const WEEKDAYS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -177,6 +175,17 @@ export function EarningsCalendarButton({
   const [closing, setClosing]   = useState(false);
   const [selected, setSelected] = useState<EarningsEvent | null>(null);
   const [origin, setOrigin]     = useState({ x: 0, y: 0 });
+
+  // The Wall Street section's quarter tiles open a quarter directly.
+  useEffect(() => {
+    function onOpenQuarter(e: Event) {
+      const date = (e as CustomEvent<{ date?: string }>).detail?.date;
+      const match = earnings.find((event) => event.date === date);
+      if (match) { setSelected(match); }
+    }
+    window.addEventListener(OPEN_EARNINGS_QUARTER_EVENT, onOpenQuarter);
+    return () => window.removeEventListener(OPEN_EARNINGS_QUARTER_EVENT, onOpenQuarter);
+  }, [earnings]);
 
   const scrollRef      = useRef<HTMLDivElement>(null);
   const currentMonthRef = useRef<HTMLDivElement | null>(null);

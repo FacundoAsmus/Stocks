@@ -45,3 +45,32 @@ export const NewsCard = memo(function NewsCard({ article, showSummary = true, co
     </article>
   );
 });
+
+function timeAgo(unixSeconds: number) {
+  const minutes = Math.max(1, Math.round((Date.now() / 1000 - unixSeconds) / 60));
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  return `${Math.round(hours / 24)}d`;
+}
+
+// PC stock page: frameless card (image, headline, source · age), the layout
+// picked from the stock page mockup.
+export const NewsTile = memo(function NewsTile({ article }: { article: CompanyNewsArticle }) {
+  return (
+    <a
+      href={article.url}
+      target="_blank"
+      rel="noreferrer"
+      className="group block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent"
+    >
+      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-2xl transition-transform duration-300 ease-out group-hover:scale-[1.02]" style={{ backgroundColor: "var(--phone-menu-background)" }}>
+        <NewsImage src={article.image} />
+      </div>
+      <h3 className="mt-3 line-clamp-2 text-[15px] font-medium leading-snug text-text-primary">{article.headline}</h3>
+      <p className="mt-1 text-[13px] text-text-muted" suppressHydrationWarning>
+        {article.source}{article.datetime ? ` · ${timeAgo(article.datetime)}` : ""}
+      </p>
+    </a>
+  );
+});

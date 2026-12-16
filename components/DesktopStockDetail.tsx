@@ -1,13 +1,12 @@
 import type { RefObject } from "react";
 
 import { AddToWatchlistButton } from "@/components/AddToWatchlistButton";
-import { AnalystSection } from "@/components/AnalystSection";
 import { CompanyDescription } from "@/components/CompanyDescription";
-import { FundamentalsGrid } from "@/components/FundamentalsGrid";
-import { FilingIndicators } from "@/components/FilingIndicators";
+import { FundamentalsSection } from "@/components/FundamentalsSection";
+import { EarningsSection, WallStreetSection } from "@/components/WallStreetSection";
 import { DesktopEarningsCalendar } from "@/components/desktop/DesktopEarningsCalendar";
 import { MarketSentiment } from "@/components/MarketSentiment";
-import { NewsCard } from "@/components/NewsCard";
+import { NewsTile } from "@/components/NewsCard";
 import { NewsSummary } from "@/components/NewsSummary";
 import { PriceChart } from "@/components/PriceChart";
 import { StockLogo } from "@/components/StockLogo";
@@ -101,33 +100,37 @@ export function DesktopStockDetail({
           </div>
         </section>
 
-        <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
-
-        {!isEtf && (
-          <AnalystSection
-            recommendations={stock.recommendations}
-            priceTarget={stock.priceTarget}
-            currentPrice={currentPrice}
-          />
+        {isEtf ? (
+          <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+        ) : (
+          <>
+            {/* Sentiment and Wall Street side by side; Earnings below with its EPS chart. */}
+            <div className="grid gap-6 xl:grid-cols-2">
+              <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+              <WallStreetSection
+                recommendations={stock.recommendations}
+                priceTarget={stock.priceTarget}
+                currentPrice={currentPrice}
+                earnings={stock.earnings}
+                includeEarnings={false}
+              />
+            </div>
+            <EarningsSection
+              earnings={stock.earnings}
+              calendarButton={<DesktopEarningsCalendar symbol={stock.symbol} earnings={stock.earnings} containerRef={earningsCalendarContainerRef} />}
+            />
+          </>
         )}
 
-        <FundamentalsGrid
+        <FundamentalsSection
+          symbol={stock.symbol}
+          name={stock.profile.name ?? stock.symbol}
           metrics={metrics}
           marketCap={stock.profile.marketCapitalization}
           currentPrice={currentPrice}
-          stockSymbol={stock.symbol}
-          stockName={stock.profile.name ?? stock.symbol}
           isEtf={isEtf}
-          show52WeekRange={watchlistDetailHeader}
+          wide
         />
-
-        {!isEtf && (
-          <div className="flex justify-end -mb-4">
-            <DesktopEarningsCalendar symbol={stock.symbol} earnings={stock.earnings} containerRef={earningsCalendarContainerRef} />
-          </div>
-        )}
-
-        {!isEtf && <FilingIndicators symbol={stock.symbol} includeExtendedMetrics={watchlistDetailHeader} debtEquityRatio={metrics?.debtEquityRatio ?? metrics?.debtToEquityRatio ?? metrics?.totalDebtToEquity} />}
 
         <section className="px-5">
           <div className="mb-4 flex items-end justify-between">
@@ -136,9 +139,9 @@ export function DesktopStockDetail({
             </div>
           </div>
           {stock.newsUnavailable ? <AIUnavailableNotice /> : stock.news.length > 0 && <NewsSummary symbol={stock.symbol} companyName={stock.profile.name ?? stock.symbol} articles={stock.news} />}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+          <div className="mt-5 grid grid-cols-2 gap-5 xl:grid-cols-4">
             {stock.news.length ? (
-              stock.news.map((article) => <NewsCard key={article.id} article={article} />)
+              stock.news.map((article) => <NewsTile key={article.id} article={article} />)
             ) : stock.newsUnavailable ? null : (
               <div className="rounded-md  p-5 text-sm text-text-muted">
                 No recent Finnhub news was available for this symbol.

@@ -100,31 +100,29 @@ function barGlowForPct(pct: number): string {
   return barColorForPct(pct).replace("rgb(", "rgba(").replace(")", ", 0.42)");
 }
 
-function SentimentBar({ score }: { score: number }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [started, setStarted] = useState(false);
+// Tone of each reason produced by getSentimentScore (lib/sentiment.ts).
+const POSITIVE_DRIVERS = new Set([
+  "Strong positive momentum", "Positive daily momentum", "Near 52-week high",
+  "Upper 52-week range", "Deep value P/E", "Low volatility stock",
+]);
+const NEGATIVE_DRIVERS = new Set([
+  "Slight negative momentum", "Negative daily momentum", "Near 52-week low",
+  "Lower 52-week range", "Extreme valuation (P/E > 80)", "High valuation (P/E > 60)", "High volatility stock",
+]);
+
+function driverTone(driver: string) {
+  if (POSITIVE_DRIVERS.has(driver)) return "positive" as const;
+  if (NEGATIVE_DRIVERS.has(driver)) return "negative" as const;
+  return "neutral" as const;
+}
+
+const RING_RADIUS = 52;
+const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+function SentimentRing({ score, started }: { score: number; started: boolean }) {
   const [animPct, setAnimPct] = useState(0);
   const { text } = colorClassForScore(score);
-  const label = labelForScore(score);
 
-  // Trigger once when section enters viewport
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const obs = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setStarted(true);
-          obs.disconnect();
-        }
-      },
-      { threshold: 0.3 }
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, []);
-
-  // Animate the percentage smoothly after started
   useEffect(() => {
     if (!started) return;
     const target = Math.min(99, Math.max(1, score));
@@ -133,33 +131,30 @@ function SentimentBar({ score }: { score: number }) {
     let raf: number;
     function step(now: number) {
       const t = Math.min(1, (now - start) / duration);
-      // ease out cubic
-      const eased = 1 - Math.pow(1 - t, 3);
-      setAnimPct(eased * target);
+      setAnimPct((1 - Math.pow(1 - t, 3)) * target);
       if (t < 1) raf = requestAnimationFrame(step);
     }
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
   }, [started, score]);
 
+  const color = barColorForPct(animPct);
   return (
-    <div ref={ref} className="flex flex-col gap-3">
-      <div className="flex items-baseline gap-2">
-        <RollingScore score={score} colorClass={text} started={started} />
-        <span className={cn("text-sm font-semibold", text)}>{label}</span>
-      </div>
-
-      {/* Track with animated fill + interpolated color */}
-      <div className="h-2 w-full rounded-full bg-panel-muted">
-        <div
-          className="h-full rounded-full"
-          style={{
-            width: `${animPct}%`,
-            backgroundColor: barColorForPct(animPct),
-            boxShadow: `0 0 10px ${barGlowForPct(animPct)}`,
-            transition: "none",
-          }}
+    <div className="relative h-[140px] w-[140px] shrink-0">
+      <svg viewBox="0 0 140 140" className="h-full w-full" aria-hidden="true">
+        <circle cx="70" cy="70" r={RING_RADIUS} fill="none" strokeWidth="12" className="stroke-panel-muted" />
+        <circle
+          cx="70" cy="70" r={RING_RADIUS} fill="none" strokeWidth="12" strokeLinecap="round"
+          stroke={color}
+          strokeDasharray={RING_CIRCUMFERENCE}
+          strokeDashoffset={RING_CIRCUMFERENCE * (1 - animPct / 100)}
+          transform="rotate(-90 70 70)"
+          style={{ filter: `drop-shadow(0 0 6px ${barGlowForPct(animPct)})` }}
         />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <RollingScore score={score} colorClass={text} started={started} />
+        <span className="mt-1 text-xs font-medium text-text-muted">{labelForScore(score)}</span>
       </div>
     </div>
   );
@@ -172,14 +167,54 @@ export function MarketSentiment({
   score: number;
   drivers: string[];
 }) {
+  const ref = useRef<HTMLElement>(null);
+  const [started, setStarted] = useState(false);
+
+  // Start the ring and digits once the section scrolls into view.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setStarted(true);
+        observer.disconnect();
+      }
+    }, { threshold: 0.3 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <section className="rounded-xl bg-black p-5">
+    <section ref={ref} className="rounded-xl bg-black p-5" aria-label={`Stock sentiment ${score}, ${labelForScore(score)}`}>
       <h2 className="-ml-5 mb-4 inline-flex items-center gap-2 text-xl font-semibold text-text-primary">
         <OptionalSvgIcon name="stock-sentiment" className="h-6 w-6 text-accent" />
         Stock Sentiment
       </h2>
 
-      <SentimentBar score={score} />
+      <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
+        <SentimentRing score={score} started={started} />
+        <ul className="min-w-[200px] flex-1 space-y-2.5">
+          {drivers.map((driver) => {
+            const tone = driverTone(driver);
+            return (
+              <li key={driver} className="flex items-center gap-3 text-[15px] text-text-primary">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px]",
+                    tone === "positive" && "bg-positive/15 text-positive",
+                    tone === "negative" && "bg-negative/15 text-negative",
+                    tone === "neutral" && "bg-panel-muted text-text-muted"
+                  )}
+                >
+                  {tone === "positive" ? "▲" : tone === "negative" ? "▼" : "•"}
+                </span>
+                {driver}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
     </section>
   );
 }
