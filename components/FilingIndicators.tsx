@@ -122,6 +122,24 @@ function AnnualIndicatorChart({
   const maxMagnitude = Math.max(...values.filter((value): value is number => value !== null).map((value) => Math.abs(value)), 1);
   const hasNegativeValues = values.some((value) => (value ?? 0) < 0);
   const baseline = hasNegativeValues ? "45%" : "14%";
+  // Bar height in % of the chart (same math as the bars below).
+  const barHeight = (value: number | null) => value === null ? 0 : Math.max((Math.abs(value) / maxMagnitude) * 100 * (hasNegativeValues ? 0.4 : 0.78), 3);
+  // Line over the bars (EPS-chart style): one point at the end of each bar.
+  const linePoints = indicators.flatMap((indicator, index) => {
+    const value = indicator[field];
+    if (value === null) return [];
+    const top = value < 0 ? 45 + barHeight(value) : 100 - (hasNegativeValues ? 55 : 14) - barHeight(value);
+    return [{ index, x: ((index + 0.5) / indicators.length) * 100, y: top }];
+  });
+  // Colour follows the latest year's direction, like the EPS chart.
+  let latestPrevious: number | null = null;
+  for (let index = latestIndex - 1; index >= 0; index -= 1) {
+    if (values[index] !== null) { latestPrevious = values[index]; break; }
+  }
+  const latestValue = latestIndex >= 0 ? values[latestIndex] : null;
+  const trendUp = latestValue === null || latestPrevious === null ? true : latestValue >= latestPrevious;
+  const trendGood = field === "debt" ? !trendUp : trendUp;
+  const lineColor = trendGood ? "var(--color-positive)" : "var(--color-negative)";
 
   useEffect(() => {
     if (!started) {
@@ -152,7 +170,7 @@ function AnnualIndicatorChart({
           style={hasNegativeValues ? { top: baseline } : { bottom: baseline }}
           aria-hidden
         />
-        <div className={`mx-auto h-full w-full ${sideBySide ? "" : "lg:w-3/5"}`}>
+        <div className={`relative mx-auto h-full w-full ${sideBySide ? "" : "lg:w-3/5"}`}>
           <div className="grid h-full grid-flow-col auto-cols-fr">
             {indicators.map((indicator, index) => {
             const value = indicator[field];
@@ -185,6 +203,48 @@ function AnnualIndicatorChart({
             );
             })}
           </div>
+          {linePoints.length > 1 && (
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                clipPath: animated ? "inset(-8px -8px -8px -8px)" : "inset(-8px 100% -8px -8px)",
+                transition: "clip-path 1.2s cubic-bezier(0.22, 1, 0.36, 1) 0.45s",
+              }}
+              aria-hidden
+            >
+              <svg className="absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <path
+                  d={linePoints.map((point, i) => `${i ? "L" : "M"}${point.x} ${point.y}`).join(" ")}
+                  fill="none"
+                  stroke={lineColor}
+                  strokeWidth={2.5}
+                  strokeLinejoin="round"
+                  strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              {linePoints.map((point) => {
+                const active = point.index === displayedIndex;
+                return (
+                  <span
+                    key={point.index}
+                    className="absolute rounded-full"
+                    style={{
+                      left: `${point.x}%`,
+                      top: `${point.y}%`,
+                      width: active ? 11 : 7,
+                      height: active ? 11 : 7,
+                      transform: "translate(-50%, -50%)",
+                      backgroundColor: active ? lineColor : "var(--color-background)",
+                      border: `2px solid ${lineColor}`,
+                      boxSizing: "border-box",
+                      transition: "width 160ms ease, height 160ms ease, background-color 160ms ease",
+                    }}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -249,8 +249,7 @@ export function FundamentalsGrid({
               style={{ left: `${at(item.num)}%` }}
             />
           </div>
-          <div className="mt-1.5 flex justify-between text-xs">
-            <span className="text-text-muted">Typical {low}–{high}</span>
+          <div className="mt-1.5 flex justify-end text-xs">
             <span className={toneClass(item.tone)}>{item.note}</span>
           </div>
         </div>

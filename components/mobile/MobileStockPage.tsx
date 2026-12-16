@@ -259,9 +259,9 @@ export function MobileStockPage(props: MobileStockPageProps) {
             { id: "stock-description", label: "Description" },
           ]} />
           <div id="stock-overview" className={SECTION_SCROLL_MARGIN}>
-            <PriceStats quote={stock.quote} metrics={metrics} currentPrice={currentPrice} />
+            <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} compact />
             <div className="mt-4">
-              <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+              <PriceStats quote={stock.quote} metrics={metrics} currentPrice={currentPrice} />
             </div>
           </div>
 

@@ -1876,16 +1876,16 @@ export function StockAIChat({ stock, currentPrice, sentiment, metrics, compariso
     {(!hideTrigger || open || backdropClosing) && <div ref={mobilePillRef} className={`smoked-glass-surface ${open ? "absolute" : "fixed"} z-[1002] overflow-hidden rounded-full border border-white/15 text-accent${open ? " ai-typing-bar" : " ai-aberration"}`} style={{
       position: open ? "absolute" : "fixed",
       // Closed: a centered "Ask Warrent" pill. Open: it widens into the input bar.
-      right: open ? "1rem" : "calc(50vw - 4.75rem)",
+      right: open ? "1rem" : "calc(50vw - 4.125rem)",
       top: open ? 0 : "auto",
       bottom: open ? "auto" : "calc(env(safe-area-inset-bottom) - 0.5rem - var(--phone-controls-lower))",
       transform: open ? "translateY(calc(-100% - env(safe-area-inset-bottom) + 0.5rem + var(--phone-controls-lower)))" : "none",
-      width: open ? "calc(100vw - 2rem)" : "9.5rem", height: "3.5rem", background: chatControlGlass,
+      width: open ? "calc(100vw - 2rem)" : "8.25rem", height: open ? "3.5rem" : "3rem", background: chatControlGlass,
       backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)",
       boxShadow: "0 24px 60px rgba(0,0,0,0.24), 0 5px 18px rgba(0,0,0,0.12), inset 0 0 16px rgba(0,0,0,0.18)",
-      transition: "width 0.32s cubic-bezier(0.2,0,0,1), right 0.32s cubic-bezier(0.2,0,0,1)",
+      transition: "width 0.32s cubic-bezier(0.2,0,0,1), right 0.32s cubic-bezier(0.2,0,0,1), height 0.32s cubic-bezier(0.2,0,0,1)",
     }}>
-      <button onClick={() => setOpen(true)} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: open ? 0 : 1, pointerEvents: open || backdropClosing ? "none" : "auto", transition: "opacity 0.16s ease", gap: 8, fontSize: 16, fontWeight: 600, whiteSpace: "nowrap" }}><OptionalSvgIcon name="ai" className="h-6 w-6" />Ask Warrent</button>
+      <button onClick={() => setOpen(true)} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: open ? 0 : 1, pointerEvents: open || backdropClosing ? "none" : "auto", transition: "opacity 0.16s ease", gap: 6, fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap" }}><OptionalSvgIcon name="ai" className="h-5 w-5" />Ask Warrent</button>
       <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", gap: 8, padding: "0 8px 0 20px", opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none", transition: "opacity 0.22s ease", transitionDelay: open ? "0.14s" : "0s" }}>
         <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} placeholder={`Ask about ${stock.symbol}…`} className="text-accent placeholder:text-text-muted" style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", fontSize: 16, color: textColor, caretColor: "var(--color-accent)" }} />
         {input.trim() ? <button onClick={() => { void sendMessage(); }} disabled={loading} className="ai-send-button-glow" style={{ flexShrink: 0, height: 38, width: 38, borderRadius: "50%", backgroundColor: !loading ? "var(--color-accent)" : "rgb(var(--accent-rgb) / 0.18)", color: !loading ? "var(--color-on-accent)" : "rgb(var(--accent-rgb) / 0.35)", display: "flex", alignItems: "center", justifyContent: "center", border: "none" }}><OptionalSvgIcon name="send" className="h-4 w-4" colorClassName="text-on-accent" /></button> : <GlossyIconButton aria-label="Close chat" onClick={handleDismiss} size={38}><GlossyCloseIcon /></GlossyIconButton>}
