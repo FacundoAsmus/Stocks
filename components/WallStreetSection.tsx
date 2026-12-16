@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 import { OPEN_EARNINGS_QUARTER_EVENT, todayStr } from "@/lib/earnings";
@@ -113,7 +113,7 @@ function Analysts({ recommendations, priceTarget, currentPrice }: { recommendati
   );
 }
 
-function Earnings({ earnings, calendarButton }: { earnings: EarningsEvent[]; calendarButton?: ReactNode }) {
+function Earnings({ earnings, calendarButton, hideLabel = false }: { earnings: EarningsEvent[]; calendarButton?: ReactNode; hideLabel?: boolean }) {
   const today = todayStr();
   const next = earnings.find((event) => event.date >= today) ?? null;
   const reported = earnings
@@ -127,10 +127,12 @@ function Earnings({ earnings, calendarButton }: { earnings: EarningsEvent[]; cal
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-3">
-        <SubLabel>Earnings</SubLabel>
-        {calendarButton && <div className="-mt-1">{calendarButton}</div>}
-      </div>
+      {!hideLabel && (
+        <div className="flex items-start justify-between gap-3">
+          <SubLabel>Earnings</SubLabel>
+          {calendarButton && <div className="-mt-1">{calendarButton}</div>}
+        </div>
+      )}
       {next && (
         <button type="button" onClick={() => openQuarter(next.date)} className="glow-card flex w-full items-center gap-3 px-5 py-3.5 text-left">
           <OptionalSvgIcon name="calendar" className="h-6 w-6 shrink-0 text-accent" />
@@ -185,6 +187,7 @@ export function WallStreetSection({
   earnings,
   calendarButton,
   twoColumns = false,
+  includeEarnings = true,
   id,
 }: {
   recommendations: AnalystRecommendation[];
@@ -195,6 +198,8 @@ export function WallStreetSection({
   calendarButton?: ReactNode;
   /** PC: Analysts and Earnings side by side. Phone: stacked. */
   twoColumns?: boolean;
+  /** PC shows Earnings as its own section, so Wall Street is analysts only. */
+  includeEarnings?: boolean;
   id?: string;
 }) {
   return (
@@ -205,9 +210,128 @@ export function WallStreetSection({
         </h2>
         {priceTarget.lastUpdated ? <p className="text-sm text-text-muted">Updated {priceTarget.lastUpdated}</p> : null}
       </div>
-      <div className={twoColumns ? "grid gap-8 xl:grid-cols-2 xl:gap-12" : "space-y-8"}>
+      {includeEarnings ? (
+        <div className={twoColumns ? "grid gap-8 xl:grid-cols-2 xl:gap-12" : "space-y-8"}>
+          <Analysts recommendations={recommendations} priceTarget={priceTarget} currentPrice={currentPrice} />
+          <Earnings earnings={earnings} calendarButton={calendarButton} />
+        </div>
+      ) : (
         <Analysts recommendations={recommendations} priceTarget={priceTarget} currentPrice={currentPrice} />
-        <Earnings earnings={earnings} calendarButton={calendarButton} />
+      )}
+    </section>
+  );
+}
+
+/** PC: EPS per reported quarter as a line with area, plus the next estimate. */
+function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [hovered, setHovered] = useState<number | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    observer.observe(el);
+    setWidth(el.clientWidth);
+    return () => observer.disconnect();
+  }, []);
+
+  const today = todayStr();
+  const reported = earnings.filter((e) => e.date < today && e.epsActual !== null).slice(-8);
+  const next = earnings.find((e) => e.date >= today && e.epsEstimate !== null) ?? null;
+  if (reported.length < 2) return null;
+
+  const points = [
+    ...reported.map((e) => ({ event: e, value: e.epsActual as number, estimate: false })),
+    ...(next ? [{ event: next, value: next.epsEstimate as number, estimate: true }] : []),
+  ];
+  const height = 190;
+  const padX = 22;
+  const top = 18;
+  const bottom = 30;
+  const values = points.map((p) => p.value);
+  const min = Math.min(...values, 0);
+  const max = Math.max(...values);
+  const span = max - min || 1;
+  const x = (i: number) => padX + (i * (width - padX * 2)) / Math.max(1, points.length - 1);
+  const y = (v: number) => top + (1 - (v - min) / span) * (height - top - bottom);
+
+  const actualCount = reported.length;
+  const shownIndex = hovered ?? actualCount - 1;
+  const shown = points[shownIndex];
+  const prev = shownIndex > 0 ? points[shownIndex - 1] : null;
+  const change = prev && prev.value !== 0 ? ((shown.value - prev.value) / Math.abs(prev.value)) * 100 : null;
+  const lastChange = reported[actualCount - 1].epsActual! - reported[actualCount - 2].epsActual!;
+  const color = lastChange >= 0 ? "var(--color-positive)" : "var(--color-negative)";
+  const line = points.slice(0, actualCount).map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.value)}`).join(" ");
+  const area = `${line} L${x(actualCount - 1)} ${height - bottom} L${x(0)} ${height - bottom}Z`;
+
+  return (
+    <div>
+      <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-accent">EPS by quarter</p>
+      <div className="mb-3 flex items-baseline gap-2">
+        <span className="text-2xl font-semibold text-text-primary">{formatCurrency(shown.value)}</span>
+        <span className="text-sm text-text-muted">
+          Q{shown.event.quarter} {shown.event.year}{shown.estimate ? " · estimate" : ""}
+        </span>
+        {change !== null && (
+          <span className={`text-sm font-semibold ${change >= 0 ? "text-positive" : "text-negative"}`}>{change >= 0 ? "+" : ""}{change.toFixed(1)}%</span>
+        )}
+      </div>
+      <div ref={ref} className="relative w-full" style={{ height }} onMouseLeave={() => setHovered(null)}>
+        {width > 0 && (
+          <svg width={width} height={height} className="block" aria-label="EPS by quarter">
+            <defs>
+              <linearGradient id="eps-area" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0" stopColor={color} stopOpacity="0.25" />
+                <stop offset="1" stopColor={color} stopOpacity="0" />
+              </linearGradient>
+            </defs>
+            <line x1={0} x2={width} y1={height - bottom} y2={height - bottom} className="stroke-border-subtle" />
+            <path d={area} fill="url(#eps-area)" />
+            <path d={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" />
+            {next && (
+              <path d={`M${x(actualCount - 1)} ${y(points[actualCount - 1].value)} L${x(actualCount)} ${y(points[actualCount].value)}`} fill="none" stroke={color} strokeWidth={2} strokeDasharray="4 5" />
+            )}
+            {points.map((p, i) => (
+              <g key={p.event.date}>
+                <circle cx={x(i)} cy={y(p.value)} r={i === shownIndex ? 5.5 : 3.5} fill={p.estimate || i !== shownIndex ? "var(--color-background)" : color} stroke={color} strokeWidth={2} />
+                <text x={x(i)} y={height - 10} textAnchor="middle" className="fill-text-muted" fontSize="11" fontWeight="600">
+                  Q{p.event.quarter} {String(p.event.year).slice(-2)}
+                </text>
+                <rect
+                  x={x(i) - (width - padX * 2) / Math.max(1, points.length - 1) / 2}
+                  y={0}
+                  width={(width - padX * 2) / Math.max(1, points.length - 1)}
+                  height={height}
+                  fill="transparent"
+                  onMouseEnter={() => setHovered(i)}
+                />
+              </g>
+            ))}
+          </svg>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** PC: Earnings as its own section — next report and beat/miss on the left, EPS chart on the right. */
+export function EarningsSection({ earnings, calendarButton }: { earnings: EarningsEvent[]; calendarButton?: ReactNode }) {
+  const today = todayStr();
+  const hasAny = earnings.some((e) => e.date >= today) || earnings.some((e) => e.date < today && e.epsActual !== null);
+  if (!hasAny) return null;
+  return (
+    <section className="rounded-xl bg-black p-5">
+      <div className="mb-5 flex items-center justify-between gap-2">
+        <h2 className="-ml-5 inline-flex items-center gap-2 text-xl font-semibold text-text-primary">
+          <OptionalSvgIcon name="calendar" className="h-6 w-6 text-accent" />Earnings
+        </h2>
+        {calendarButton}
+      </div>
+      <div className="grid gap-8 xl:grid-cols-2 xl:gap-12">
+        <Earnings earnings={earnings} hideLabel />
+        <EpsChart earnings={earnings} />
       </div>
     </section>
   );

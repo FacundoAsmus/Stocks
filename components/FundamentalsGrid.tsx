@@ -15,6 +15,9 @@ type FundamentalItem = {
   value: string;
   tone: "positive" | "neutral" | "negative";
   note: string;
+  /** Numeric reading and its rule-of-thumb "typical" band, for the range bar. */
+  num?: number | null;
+  range?: [number, number];
 };
 
 const INDICATOR_DESCRIPTIONS: Record<string, string> = {
@@ -159,7 +162,7 @@ export function FundamentalsGrid({
       tone: "neutral",
       note: "Company Size"
     },
-    { label: "Beta", value: formatRatio(beta), ...ratioTone(beta, 0.8, 1.4) },
+    { label: "Beta", value: formatRatio(beta), ...ratioTone(beta, 0.8, 1.4), num: beta, range: [0.8, 1.4] },
     {
       label: "P/E Ratio",
       value: pe !== null ? formatRatio(pe) : eps !== null && eps < 0 ? "Loss-making" : "N/A",
@@ -167,7 +170,9 @@ export function FundamentalsGrid({
         ? ratioTone(pe, 15, 30)
         : eps !== null && eps < 0
         ? { tone: "negative" as const, note: "Negative EPS" }
-        : { tone: "neutral" as const, note: "Data unavailable" })
+        : { tone: "neutral" as const, note: "Data unavailable" }),
+      num: pe,
+      range: [15, 30]
     },
     {
       label: "Forward P/E",
@@ -176,9 +181,11 @@ export function FundamentalsGrid({
         ? ratioTone(forwardPe, 15, 28)
         : eps !== null && eps < 0
         ? { tone: "negative" as const, note: "Negative EPS" }
-        : { tone: "neutral" as const, note: "Data unavailable" })
+        : { tone: "neutral" as const, note: "Data unavailable" }),
+      num: forwardPe,
+      range: [15, 28]
     },
-    { label: "PEG", value: formatRatio(peg), ...ratioTone(peg, 1, 2) },
+    { label: "PEG", value: formatRatio(peg), ...ratioTone(peg, 1, 2), num: peg, range: [1, 2] },
     {
       label: "EPS",
       value: formatCurrency(eps),
@@ -208,9 +215,13 @@ export function FundamentalsGrid({
   const tradingItems = groupItems(["Market Cap", "Average Volume", "Beta"]);
   const rangeItems = show52WeekRange ? [] : groupItems(["52W Low", "52W High"]);
 
-  const renderMetricRow = (item: FundamentalItem) => (
-    <div key={item.label} className="flex min-h-11 items-center justify-between gap-4 border-b border-border-subtle py-2 last:border-b-0">
-      <span className="min-w-0 text-sm text-text-muted">{item.label}</span>
+  const toneClass = (tone: FundamentalItem["tone"]) =>
+    tone === "positive" ? "text-positive" : tone === "negative" ? "text-negative" : "text-text-muted";
+  const pillClass = (tone: FundamentalItem["tone"]) =>
+    tone === "positive" ? "bg-positive/15 text-positive" : tone === "negative" ? "bg-negative/15 text-negative" : "bg-panel-muted text-text-muted";
+
+  const renderMetricRow = (item: FundamentalItem) => {
+    const valueButton = (
       <button
         type="button"
         onClick={() => setSelectedIndicator(item)}
@@ -219,8 +230,44 @@ export function FundamentalsGrid({
       >
         <WheelPrice value={item.value} size="md" compact colorClass="text-text-primary" />
       </button>
-    </div>
-  );
+    );
+    // Ratios with a typical band get a small bar showing where the value sits.
+    if (embedded && item.range && typeof item.num === "number") {
+      const [low, high] = item.range;
+      const scaleMax = high * 1.6;
+      const at = (v: number) => Math.max(0, Math.min(100, (v / scaleMax) * 100));
+      return (
+        <div key={item.label} className="border-b border-border-subtle py-2.5 last:border-b-0">
+          <div className="flex min-h-9 items-center justify-between gap-4">
+            <span className="min-w-0 text-sm text-text-muted">{item.label}</span>
+            {valueButton}
+          </div>
+          <div className="relative mt-1.5 h-1.5 w-full rounded-full bg-panel-muted">
+            <div className="absolute inset-y-0 rounded-full bg-text-muted/30" style={{ left: `${at(low)}%`, width: `${at(high) - at(low)}%` }} />
+            <span
+              className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background ${item.tone === "negative" ? "bg-negative" : item.tone === "positive" ? "bg-positive" : "bg-accent"}`}
+              style={{ left: `${at(item.num)}%` }}
+            />
+          </div>
+          <div className="mt-1.5 flex justify-between text-xs">
+            <span className="text-text-muted">Typical {low}–{high}</span>
+            <span className={toneClass(item.tone)}>{item.note}</span>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div key={item.label} className="flex min-h-11 items-center justify-between gap-4 border-b border-border-subtle py-2 last:border-b-0">
+        <span className="min-w-0 text-sm text-text-muted">{item.label}</span>
+        <span className="flex items-center gap-3">
+          {embedded && item.note !== "Data unavailable" && (
+            <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${pillClass(item.tone)}`}>{item.note}</span>
+          )}
+          {valueButton}
+        </span>
+      </div>
+    );
+  };
 
   return (
     <section>

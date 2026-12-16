@@ -3,7 +3,7 @@ import type { RefObject } from "react";
 import { AddToWatchlistButton } from "@/components/AddToWatchlistButton";
 import { CompanyDescription } from "@/components/CompanyDescription";
 import { FundamentalsSection } from "@/components/FundamentalsSection";
-import { WallStreetSection } from "@/components/WallStreetSection";
+import { EarningsSection, WallStreetSection } from "@/components/WallStreetSection";
 import { DesktopEarningsCalendar } from "@/components/desktop/DesktopEarningsCalendar";
 import { MarketSentiment } from "@/components/MarketSentiment";
 import { NewsTile } from "@/components/NewsCard";
@@ -100,17 +100,26 @@ export function DesktopStockDetail({
           </div>
         </section>
 
-        <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
-
-        {!isEtf && (
-          <WallStreetSection
-            recommendations={stock.recommendations}
-            priceTarget={stock.priceTarget}
-            currentPrice={currentPrice}
-            earnings={stock.earnings}
-            twoColumns
-            calendarButton={<DesktopEarningsCalendar symbol={stock.symbol} earnings={stock.earnings} containerRef={earningsCalendarContainerRef} />}
-          />
+        {isEtf ? (
+          <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+        ) : (
+          <>
+            {/* Sentiment and Wall Street side by side; Earnings below with its EPS chart. */}
+            <div className="grid gap-6 xl:grid-cols-2">
+              <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+              <WallStreetSection
+                recommendations={stock.recommendations}
+                priceTarget={stock.priceTarget}
+                currentPrice={currentPrice}
+                earnings={stock.earnings}
+                includeEarnings={false}
+              />
+            </div>
+            <EarningsSection
+              earnings={stock.earnings}
+              calendarButton={<DesktopEarningsCalendar symbol={stock.symbol} earnings={stock.earnings} containerRef={earningsCalendarContainerRef} />}
+            />
+          </>
         )}
 
         <FundamentalsSection

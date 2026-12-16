@@ -20,79 +20,61 @@ export type FilingIndicator = {
 export type FilingCategory = "growth" | "financial-health" | "cash-flows";
 type IndicatorKey = "revenue" | "debt" | "netMargin" | "capex" | "researchAndDevelopment" | "freeCashFlow";
 
+// Rule-of-thumb bands for debt / equity (not industry averages).
+const DE_SCALE_MAX = 3;
+const DE_BANDS = [
+  { label: "Low", upTo: 0.5, color: "var(--color-positive)" },
+  { label: "Moderate", upTo: 1.5, color: "#facc15" },
+  { label: "High", upTo: DE_SCALE_MAX, color: "var(--color-negative)" },
+] as const;
+
 function DebtEquityRange({ indicators, debtEquityRatio }: { indicators: FilingIndicator[]; debtEquityRatio?: number | string | null }) {
   const latest = [...indicators].reverse().find((item) => item.debt !== null && item.equity !== null);
-  const ratio = debtEquityRatio == null ? Number.NaN : typeof debtEquityRatio === "number" ? debtEquityRatio : Number(debtEquityRatio);
-  const finnhubDebtShare = Number.isFinite(ratio) && ratio >= 0 ? (ratio / (1 + ratio)) * 100 : null;
-  const debt = latest?.debt === null || latest?.debt === undefined ? null : Math.max(0, latest.debt);
-  const equity = latest?.equity === null || latest?.equity === undefined ? null : Math.max(0, latest.equity);
-  const total = debt !== null && equity !== null ? debt + equity : 0;
-  const debtShare = finnhubDebtShare ?? (total > 0 && debt !== null ? (debt / total) * 100 : null);
-  if (debtShare === null) return null;
-  const equityShare = 100 - debtShare;
-  const debtColor = "var(--color-negative)";
-  const equityColor = "var(--color-positive)";
+  const finnhubRatio = debtEquityRatio == null ? Number.NaN : Number(debtEquityRatio);
+  const debt = latest?.debt == null ? null : Math.max(0, latest.debt);
+  const equity = latest?.equity == null ? null : Math.max(0, latest.equity);
+  const filingRatio = debt !== null && equity !== null && equity > 0 ? debt / equity : null;
+  const ratio = Number.isFinite(finnhubRatio) && finnhubRatio >= 0 ? finnhubRatio : filingRatio;
+  if (ratio === null) return null;
+  const band = DE_BANDS.find((item) => ratio <= item.upTo) ?? DE_BANDS[DE_BANDS.length - 1];
+  const markerLeft = (Math.min(ratio, DE_SCALE_MAX) / DE_SCALE_MAX) * 100;
 
   return (
     <div className="mb-7 w-full">
       <p className="-ml-5 mb-3 inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-accent">
         <OptionalSvgIcon name="capex" className="h-5 w-5" colorClassName="text-accent" />Debt to equity
       </p>
-      <div className="mb-5 text-text-primary">
-        <WheelPrice value={`${debtShare.toFixed(1)}%`} size="xs" compact />
+      <div className="mb-1 flex items-center gap-3 text-text-primary">
+        <WheelPrice value={`${ratio.toFixed(2)}x`} size="xs" compact />
+        <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ color: band.color, backgroundColor: `color-mix(in srgb, ${band.color} 14%, transparent)` }}>{band.label}</span>
       </div>
-      <div className="relative h-2 w-full rounded-full bg-panel-muted">
-        <div
-          className="absolute inset-y-0 left-0 rounded-l-full"
-          style={{
-            width: `${debtShare}%`,
-            backgroundColor: debtColor,
-            boxShadow: "0 0 10px color-mix(in srgb, var(--color-negative) 55%, transparent)",
-          }}
-        />
-        <div
-          className="absolute inset-y-0 right-0 rounded-r-full"
-          style={{
-            width: `${equityShare}%`,
-            backgroundColor: equityColor,
-            boxShadow: "0 0 10px color-mix(in srgb, var(--color-positive) 55%, transparent)",
-          }}
-        />
+      {debt !== null && equity !== null && (
+        <p className="mb-5 text-sm text-text-muted">Debt ${formatCompact(debt)} · Equity ${formatCompact(equity)}</p>
+      )}
+      <div className="relative">
+        <div className="flex h-2.5 gap-[3px] overflow-hidden rounded-full">
+          {DE_BANDS.map((item, index) => {
+            const from = index === 0 ? 0 : DE_BANDS[index - 1].upTo;
+            return <span key={item.label} className="h-full opacity-85" style={{ flex: item.upTo - from, backgroundColor: item.color }} />;
+          })}
+        </div>
         <span
-          className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
-          style={{ left: `${debtShare}%`, backgroundColor: "var(--color-range-marker)" }}
-          aria-label={`Debt ${debtShare.toFixed(1)}%, equity ${(100 - debtShare).toFixed(1)}%`}
+          className="absolute top-1/2 h-5 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{ left: `${markerLeft}%`, backgroundColor: "var(--color-range-marker)" }}
+          aria-label={`Debt to equity ${ratio.toFixed(2)}x, ${band.label.toLowerCase()}`}
         />
       </div>
-      <div className="mt-2 flex justify-between gap-2 text-xs font-bold uppercase tracking-[0.12em]" style={{ color: "var(--color-range-marker)" }}>
-        <span>Debt</span>
-        <span>Equity</span>
+      <div className="relative mt-2 h-4 text-xs text-text-muted">
+        <span className="absolute left-0">0x</span>
+        <span className="absolute -translate-x-1/2" style={{ left: `${(0.5 / DE_SCALE_MAX) * 100}%` }}>0.5x</span>
+        <span className="absolute -translate-x-1/2" style={{ left: `${(1.5 / DE_SCALE_MAX) * 100}%` }}>1.5x</span>
+        <span className="absolute right-0">3x+</span>
+      </div>
+      <div className="mt-1 flex justify-between text-xs font-semibold">
+        {DE_BANDS.map((item) => <span key={item.label} style={{ color: item.color }}>{item.label}</span>)}
       </div>
     </div>
   );
-}
-
-// Matches the red → orange → yellow → lime → emerald progression used by
-// Stock Sentiment. The percentage is a bar's relative height within its row.
-function sentimentColorForHeight(percentage: number) {
-  const stops: [number, [number, number, number]][] = [
-    [0, [220, 38, 38]], [25, [249, 115, 22]], [50, [250, 204, 21]],
-    [75, [163, 230, 53]], [100, [52, 211, 153]]
-  ];
-  let low = stops[0];
-  let high = stops[stops.length - 1];
-  for (let index = 0; index < stops.length - 1; index += 1) {
-    if (percentage >= stops[index][0] && percentage <= stops[index + 1][0]) {
-      low = stops[index];
-      high = stops[index + 1];
-      break;
-    }
-  }
-  const progress = (percentage - low[0]) / (high[0] - low[0] || 1);
-  const red = Math.round(low[1][0] + (high[1][0] - low[1][0]) * progress);
-  const green = Math.round(low[1][1] + (high[1][1] - low[1][1]) * progress);
-  const blue = Math.round(low[1][2] + (high[1][2] - low[1][2]) * progress);
-  return `rgb(${red}, ${green}, ${blue})`;
 }
 
 function AnnualIndicatorChart({
@@ -117,14 +99,27 @@ function AnnualIndicatorChart({
   sideBySide?: boolean;
 }) {
   const [animated, setAnimated] = useState(false);
-  const [hoveredValue, setHoveredValue] = useState<number | null>(null);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const values = indicators.map((indicator) => indicator[field]);
-  const latestValue = [...values].reverse().find((value): value is number => value !== null) ?? null;
-  const displayedValue = hoveredValue ?? latestValue;
+  let latestIndex = -1;
+  values.forEach((value, index) => { if (value !== null) latestIndex = index; });
+  // Hovering a year shows that year's value (and its change); otherwise the latest year.
+  const displayedIndex = hoveredIndex ?? latestIndex;
+  const displayedValue = displayedIndex >= 0 ? values[displayedIndex] : null;
+  let previousValue: number | null = null;
+  for (let index = displayedIndex - 1; index >= 0; index -= 1) {
+    if (values[index] !== null) { previousValue = values[index]; break; }
+  }
+  const previousYear = displayedIndex > 0 ? indicators.slice(0, displayedIndex).reverse().find((row) => row[field] !== null)?.year : undefined;
+  // Percent metrics change in points; amounts change in percent. Less debt is good.
+  const change = displayedValue === null || previousValue === null
+    ? null
+    : valueFormat === "percent"
+      ? displayedValue - previousValue
+      : previousValue !== 0 ? ((displayedValue - previousValue) / Math.abs(previousValue)) * 100 : null;
+  const changeIsGood = change === null ? true : field === "debt" ? change <= 0 : change >= 0;
   const formatValue = (value: number) => valueFormat === "percent" ? formatPercent(value) : `$${formatCompact(value)}`;
   const maxMagnitude = Math.max(...values.filter((value): value is number => value !== null).map((value) => Math.abs(value)), 1);
-  const maxPositive = Math.max(...values.filter((value): value is number => value !== null && value >= 0), 1);
-  const maxNegative = Math.max(...values.filter((value): value is number => value !== null && value < 0).map((value) => Math.abs(value)), 1);
   const hasNegativeValues = values.some((value) => (value ?? 0) < 0);
   const baseline = hasNegativeValues ? "45%" : "14%";
 
@@ -142,8 +137,14 @@ function AnnualIndicatorChart({
       <p className="-ml-5 mb-3 inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-accent">
         {icon && <OptionalSvgIcon name={icon} className="h-5 w-5" colorClassName="text-accent" />}{title}
       </p>
-      <div className="mb-5 text-text-primary">
+      <div className="mb-5 flex items-baseline gap-2 text-text-primary">
         <WheelPrice value={displayedValue === null ? "N/A" : formatValue(displayedValue)} size="xs" compact />
+        {change !== null && (
+          <span className={`text-sm font-semibold ${changeIsGood ? "text-positive" : "text-negative"}`}>
+            {change >= 0 ? "+" : ""}{change.toFixed(1)}{valueFormat === "percent" ? " pts" : "%"}
+            {previousYear ? <span className="ml-1 font-normal text-text-muted">vs {previousYear}</span> : null}
+          </span>
+        )}
       </div>
       <div className={`relative w-full ${compact ? "h-52" : sideBySide ? "h-64" : "h-[19.2rem]"} border-y border-border-subtle ${sideBySide ? "" : "lg:-mx-5 lg:w-[calc(100%+2.5rem)]"}`}>
         <div
@@ -153,38 +154,29 @@ function AnnualIndicatorChart({
         />
         <div className={`mx-auto h-full w-full ${sideBySide ? "" : "lg:w-3/5"}`}>
           <div className="grid h-full grid-flow-col auto-cols-fr">
-            {indicators.map((indicator) => {
+            {indicators.map((indicator, index) => {
             const value = indicator[field];
             const percentage = value === null ? 0 : (Math.abs(value) / maxMagnitude) * 100;
             // Only charts containing a negative value reserve a lower half.
             // Positive-only metrics can therefore use almost the full height.
             const height = value === null ? 0 : Math.max(percentage * (hasNegativeValues ? 0.4 : 0.78), 3);
             const negative = (value ?? 0) < 0;
-            // Shift the sentiment scale around zero: negative values run
-            // red→orange, zero is yellow, and positive values run lime→green.
-            const sentimentPosition = value === null
-              ? 50
-              : field === "debt" && value >= 0
-                ? 50 - (value / maxPositive) * 50
-              : value < 0
-                ? 50 - (Math.abs(value) / maxNegative) * 50
-                : 50 + (value / maxPositive) * 50;
-            const color = sentimentColorForHeight(sentimentPosition);
+            // Neutral bars; the year being shown (latest, or hovered) is lit.
+            const highlighted = index === displayedIndex;
             return (
               <div
                 key={indicator.year}
                 className="relative border-l border-border-subtle first:border-l-0"
-                onMouseEnter={() => { if (value !== null) setHoveredValue(value); }}
-                onMouseLeave={() => setHoveredValue(null)}
+                onMouseEnter={() => { if (value !== null) setHoveredIndex(index); }}
+                onMouseLeave={() => setHoveredIndex(null)}
               >
                 <div
                   className="absolute left-1/2 w-[37.5%] max-w-[30px] -translate-x-1/2 rounded-sm lg:w-[56.25%] lg:max-w-[45px]"
                   style={{
                     ...(negative ? { top: baseline } : { bottom: hasNegativeValues ? "55%" : baseline }),
                     height: animated ? `${height}%` : "0%",
-                    backgroundColor: color,
-                    boxShadow: `0 0 10px ${color.replace("rgb(", "rgba(").replace(")", ", 0.42)")}`,
-                    transition: "height 1.657s cubic-bezier(0.22, 1, 0.36, 1)"
+                    backgroundColor: highlighted ? "var(--color-accent)" : "color-mix(in srgb, var(--color-text-muted) 32%, transparent)",
+                    transition: "height 1.657s cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease"
                   }}
                   aria-label={value === null ? `${indicator.year}: unavailable` : `${indicator.year}: ${formatValue(value)}`}
                 />
