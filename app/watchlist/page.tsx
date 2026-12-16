@@ -1,3 +1,4 @@
+import { DesktopOnly, MobileOnly } from "@/components/ResponsiveOnly";
 import { WatchlistSplitView } from "@/components/desktop/WatchlistSplitView";
 import { MobileWatchlist } from "@/components/mobile/MobileWatchlist";
 
@@ -5,14 +6,14 @@ export default function WatchlistPage() {
   return (
     <>
       {/* Desktop — merged watchlist + individual stock page (split view) */}
-      <div className="hidden lg:block">
+      <DesktopOnly>
         <WatchlistDesktop />
-      </div>
+      </DesktopOnly>
 
       {/* Mobile — unchanged */}
-      <div className="lg:hidden">
+      <MobileOnly>
         <MobileWatchlist />
-      </div>
+      </MobileOnly>
     </>
   );
 }
