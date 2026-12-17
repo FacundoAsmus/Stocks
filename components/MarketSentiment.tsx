@@ -119,7 +119,7 @@ function driverTone(driver: string) {
 const RING_RADIUS = 52;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
-function SentimentRing({ score, started }: { score: number; started: boolean }) {
+function SentimentRing({ score, started, compact = false }: { score: number; started: boolean; compact?: boolean }) {
   const [animPct, setAnimPct] = useState(0);
   const { text } = colorClassForScore(score);
 
@@ -140,7 +140,7 @@ function SentimentRing({ score, started }: { score: number; started: boolean }) 
 
   const color = barColorForPct(animPct);
   return (
-    <div className="relative h-[140px] w-[140px] shrink-0">
+    <div className={cn("relative shrink-0", compact ? "h-[116px] w-[116px]" : "h-[140px] w-[140px]")}>
       <svg viewBox="0 0 140 140" className="h-full w-full" aria-hidden="true">
         <circle cx="70" cy="70" r={RING_RADIUS} fill="none" strokeWidth="12" className="stroke-panel-muted" />
         <circle
@@ -163,9 +163,12 @@ function SentimentRing({ score, started }: { score: number; started: boolean }) 
 export function MarketSentiment({
   score,
   drivers,
+  compact = false,
 }: {
   score: number;
   drivers: string[];
+  /** Phone: reasons sit beside the ring instead of wrapping below it. */
+  compact?: boolean;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [started, setStarted] = useState(false);
@@ -191,17 +194,18 @@ export function MarketSentiment({
         Stock Sentiment
       </h2>
 
-      <div className="flex flex-wrap items-center gap-x-8 gap-y-5">
-        <SentimentRing score={score} started={started} />
-        <ul className="min-w-[200px] flex-1 space-y-2.5">
+      <div className={cn("flex items-center", compact ? "gap-x-3" : "flex-wrap gap-x-8 gap-y-5")}>
+        <SentimentRing score={score} started={started} compact={compact} />
+        <ul className={cn("flex-1", compact ? "min-w-0 space-y-2" : "min-w-[200px] space-y-2.5")}>
           {drivers.map((driver) => {
             const tone = driverTone(driver);
             return (
-              <li key={driver} className="flex items-center gap-3 text-[15px] text-text-primary">
+              <li key={driver} className={cn("flex items-center text-text-primary", compact ? "gap-2 text-[clamp(11px,3.3vw,14px)] leading-tight" : "gap-3 text-[15px]")}>
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[11px]",
+                    "flex shrink-0 items-center justify-center rounded-full",
+                    compact ? "h-5 w-5 text-[9px]" : "h-6 w-6 text-[11px]",
                     tone === "positive" && "bg-positive/15 text-positive",
                     tone === "negative" && "bg-negative/15 text-negative",
                     tone === "neutral" && "bg-panel-muted text-text-muted"
