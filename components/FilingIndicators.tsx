@@ -28,7 +28,7 @@ const DE_BANDS = [
   { label: "High", upTo: DE_SCALE_MAX, color: "var(--color-negative)" },
 ] as const;
 
-function DebtEquityRange({ indicators, debtEquityRatio }: { indicators: FilingIndicator[]; debtEquityRatio?: number | string | null }) {
+function DebtEquityRange({ indicators, debtEquityRatio, sideBySide = false }: { indicators: FilingIndicator[]; debtEquityRatio?: number | string | null; sideBySide?: boolean }) {
   const latest = [...indicators].reverse().find((item) => item.debt !== null && item.equity !== null);
   const finnhubRatio = debtEquityRatio == null ? Number.NaN : Number(debtEquityRatio);
   const debt = latest?.debt == null ? null : Math.max(0, latest.debt);
@@ -40,7 +40,7 @@ function DebtEquityRange({ indicators, debtEquityRatio }: { indicators: FilingIn
   const markerLeft = (Math.min(ratio, DE_SCALE_MAX) / DE_SCALE_MAX) * 100;
 
   return (
-    <div className="mb-7 w-full">
+    <div className={sideBySide ? "w-full" : "mb-7 w-full"}>
       <p className="-ml-5 mb-3 inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-accent">
         <OptionalSvgIcon name="capex" className="h-5 w-5" colorClassName="text-accent" />Debt to equity
       </p>
@@ -282,7 +282,8 @@ export function FilingIndicators({ symbol, compact = false, includeExtendedMetri
               })}
             </div>
           )}
-          <div className={sideBySide ? `grid items-start gap-10 ${activeCategory === "cash-flows" ? "grid-cols-3" : "grid-cols-2"}` : "space-y-8"}>
+          {/* PC Health: the debt-to-equity bar is centered on the debt chart beside it. */}
+          <div className={sideBySide ? `grid gap-10 ${activeCategory === "financial-health" ? "items-center" : "items-start"} ${activeCategory === "cash-flows" ? "grid-cols-3" : "grid-cols-2"}` : "space-y-8"}>
             {(!includeExtendedMetrics || activeCategory === "growth") && (
               <>
                 {includeExtendedMetrics && indicators.some((indicator) => indicator.revenue !== null) && (
@@ -295,7 +296,7 @@ export function FilingIndicators({ symbol, compact = false, includeExtendedMetri
             )}
             {includeExtendedMetrics && activeCategory === "financial-health" && (hasFinnhubDebtEquityRatio || indicators.some((indicator) => indicator.debt !== null)) && (
               <>
-              <DebtEquityRange indicators={indicators} debtEquityRatio={debtEquityRatio} />
+              <DebtEquityRange indicators={indicators} debtEquityRatio={debtEquityRatio} sideBySide={sideBySide} />
               {indicators.some((indicator) => indicator.debt !== null) && (
                 <AnnualIndicatorChart title="Debt" icon="capex" field="debt" valueFormat="currency" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
               )}

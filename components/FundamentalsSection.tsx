@@ -79,7 +79,6 @@ export function FundamentalsSection({
         <h2 className="-ml-5 inline-flex items-center gap-2 text-xl font-semibold text-text-primary">
           <OptionalSvgIcon name="indicators" className="h-6 w-6 text-accent" />Fundamentals
         </h2>
-        {tab !== "valuation" && <p className="text-sm text-text-muted">Yearly, from SEC filings</p>}
       </div>
 
       {tabs.length > 1 && (

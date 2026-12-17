@@ -101,7 +101,18 @@ export function DesktopStockDetail({
         </section>
 
         {isEtf ? (
-          <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+          // ETFs have no analysts or earnings, so Fundamentals sits beside Sentiment.
+          <div className="grid items-start gap-6 xl:grid-cols-2">
+            <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} />
+            <FundamentalsSection
+              symbol={stock.symbol}
+              name={stock.profile.name ?? stock.symbol}
+              metrics={metrics}
+              marketCap={stock.profile.marketCapitalization}
+              currentPrice={currentPrice}
+              isEtf
+            />
+          </div>
         ) : (
           <>
             {/* Sentiment and Wall Street side by side; Earnings below with its EPS chart. */}
@@ -122,15 +133,17 @@ export function DesktopStockDetail({
           </>
         )}
 
-        <FundamentalsSection
-          symbol={stock.symbol}
-          name={stock.profile.name ?? stock.symbol}
-          metrics={metrics}
-          marketCap={stock.profile.marketCapitalization}
-          currentPrice={currentPrice}
-          isEtf={isEtf}
-          wide
-        />
+        {!isEtf && (
+          <FundamentalsSection
+            symbol={stock.symbol}
+            name={stock.profile.name ?? stock.symbol}
+            metrics={metrics}
+            marketCap={stock.profile.marketCapitalization}
+            currentPrice={currentPrice}
+            isEtf={false}
+            wide
+          />
+        )}
 
         <section className="px-5">
           <div className="mb-4 flex items-end justify-between">
