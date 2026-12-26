@@ -2,16 +2,14 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { CSSProperties } from "react";
+import type { MouseEvent } from "react";
 
 import { MARKET_HEATMAP_GROUPS } from "@/lib/marketHeatmap";
+import { blendHeatGrids, buildHeatGrid, HEAT_SCALE_GRADIENT, heatColor, heatForChange, paintHeatGrid, type HeatGrid } from "@/lib/heatField";
 import { cn } from "@/lib/utils";
 import { formatPercent } from "@/lib/format";
 import { DesktopStockDetail } from "@/components/DesktopStockDetail";
 import { ErrorState } from "@/components/ErrorState";
-import { MarketIcon } from "@/components/MarketIcon";
-import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
-import { ThemeSiteLogo } from "@/components/ThemeSiteLogo";
 import type { getStockDetail } from "@/lib/finnhub";
 
 type StockDetail = Awaited<ReturnType<typeof getStockDetail>>;
@@ -62,210 +60,132 @@ function makeTreemap(items: HeatmapStock[], bounds: Rectangle): Map<string, Rect
   return output;
 }
 
-function colorForChange(change: number | null): [number, number, number] {
-  const value = change ?? 0;
-  const red: [number, number, number] = [238, 42, 21];
-  const redOrange: [number, number, number] = [225, 80, 20];
-  const orange: [number, number, number] = [235, 137, 18];
-  const yellow: [number, number, number] = [215, 186, 22];
-  const yellowGreen: [number, number, number] = [113, 188, 26];
-  const green: [number, number, number] = [4, 202, 45];
-  const blend = (from: [number, number, number], to: [number, number, number], progress: number): [number, number, number] => [
-    Math.round(from[0] + (to[0] - from[0]) * progress),
-    Math.round(from[1] + (to[1] - from[1]) * progress),
-    Math.round(from[2] + (to[2] - from[2]) * progress),
-  ];
+const MORPH_MS = 1400;
+// Building a grid is the slow part, so the drift builds one per step and
+// blends toward it on every frame in between.
+const DRIFT_STEP_MS = 600;
+const DRIFT_FRAME_MS = 32;
+const DRIFT_SPEED = 1 / 9000;
+const GROUP_CACHE_MS = 60_000;
+// Dark text reads on every color of the gradient; white disappears on the yellow.
+const HEAT_INK = "#0b0b0d";
 
-  if (value <= -2) return red;
-  if (value < -0.2) return blend(red, redOrange, (value + 2) / 1.8);
-  if (value < 0) return orange;
-  if (value <= 0.2) return yellow;
-  if (value < 2) return blend(yellowGreen, green, (value - 0.2) / 1.8);
-  return green;
-}
-
-function drawGlow(
-  context: CanvasRenderingContext2D,
-  rect: Rectangle,
-  color: [number, number, number],
-) {
-  const radius = Math.max(rect.width, rect.height) * 0.92;
-  const x = rect.x + rect.width / 2;
-  const y = rect.y + rect.height / 2;
-  const [r, g, b] = color;
-  const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-  gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.85)`);
-  gradient.addColorStop(0.48, `rgba(${r}, ${g}, ${b}, 0.42)`);
-  gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
-  context.fillStyle = gradient;
-  context.fillRect(rect.x - radius, rect.y - radius, rect.width + radius * 2, rect.height + radius * 2);
-}
-
-function HeatCanvas({
-  stocks,
-  rectangles,
-  width,
-  height,
-  className,
-}: {
+function HeatCanvas({ stocks, rectangles, width, height }: {
   stocks: HeatmapStock[];
   rectangles: Map<string, Rectangle>;
   width: number;
   height: number;
-  className?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const shownRef = useRef<HeatGrid | null>(null);
+  const phaseRef = useRef(3);
+
   useEffect(() => {
     const canvas = ref.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context || !width || !height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    context.clearRect(0, 0, width, height);
-    context.globalCompositeOperation = "lighter";
-    for (const stock of stocks) {
+    if (!canvas || !width || !height) return;
+    const sources = stocks.flatMap((stock) => {
       const rect = rectangles.get(stock.symbol);
-      if (rect) drawGlow(context, rect, colorForChange(stock.changePercent));
-    }
-    context.globalCompositeOperation = "source-over";
-  }, [height, rectangles, stocks, width]);
-  return <canvas ref={ref} className={cn("absolute inset-0 h-full w-full", className)} aria-hidden="true" />;
-}
+      return rect ? [{ ...rect, heat: heatForChange(stock.changePercent) }] : [];
+    });
+    if (!sources.length) return;
 
-function HeatmapDotGrid({
-  containerRef,
-  width,
-  height,
-}: {
-  containerRef: { current: HTMLDivElement | null };
-  width: number;
-  height: number;
-}) {
-  const ref = useRef<HTMLCanvasElement>(null);
-
-  useEffect(() => {
-    const canvas = ref.current;
-    const container = containerRef.current;
-    const context = canvas?.getContext("2d", { alpha: true });
-    if (!canvas || !container || !context || !width || !height) return;
-
-    // Keep the canvas close to CSS resolution and use a sparse grid. Redraw
-    // at most once per frame while the pointer moves; it stays static at rest.
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const spacing = width < 640 ? 36 : 32;
-    const dotRadius = 1;
-    const waveRadius = 200;
-    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let pointer: { x: number; y: number } | null = null;
-    let frameId: number | null = null;
-
-    const draw = (time: number, waveActive: boolean) => {
-      context.clearRect(0, 0, width, height);
-      context.fillStyle = "rgba(0, 0, 0, 0.638)";
-      for (let y = spacing / 2; y < height; y += spacing) {
-        for (let x = spacing / 2; x < width; x += spacing) {
-          let dotX = x;
-          let dotY = y;
-          if (waveActive && pointer) {
-            const dx = x - pointer.x;
-            const dy = y - pointer.y;
-            const distance = Math.sqrt(dx * dx + dy * dy);
-            if (distance > 0 && distance < waveRadius) {
-              const strength = (1 - distance / waveRadius) ** 2;
-              const offset = Math.sin(distance * 0.035 - time * 0.006) * 7 * strength;
-              dotX += (dx / distance) * offset;
-              dotY += (dy / distance) * offset;
-            }
-          }
-          context.beginPath();
-          context.arc(dotX, dotY, dotRadius, 0, Math.PI * 2);
-          context.fill();
-        }
-      }
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const previous = shownRef.current;
+    let target = buildHeatGrid(sources, width, height, phaseRef.current);
+    const show = (grid: HeatGrid) => {
+      shownRef.current = grid;
+      paintHeatGrid(canvas, grid);
     };
+    if (still) { show(target); return; }
 
-    const handlePointerMove = (event: PointerEvent) => {
-      if (reducedMotion || event.pointerType === "touch") return;
-      const bounds = container.getBoundingClientRect();
-      pointer = { x: event.clientX - bounds.left, y: event.clientY - bounds.top };
-      if (frameId === null) {
-        frameId = requestAnimationFrame((time) => {
-          frameId = null;
-          draw(time, true);
-        });
-      }
-    };
-    const handlePointerLeave = () => {
-      if (frameId !== null) cancelAnimationFrame(frameId);
-      frameId = null;
-      pointer = null;
-      draw(performance.now(), false);
-    };
-
-    draw(0, false);
-    container.addEventListener("pointermove", handlePointerMove, { passive: true });
-    container.addEventListener("pointerleave", handlePointerLeave, { passive: true });
-    return () => {
-      container.removeEventListener("pointermove", handlePointerMove);
-      container.removeEventListener("pointerleave", handlePointerLeave);
-      if (frameId !== null) cancelAnimationFrame(frameId);
-    };
-  }, [containerRef, height, width]);
-
-  return <canvas ref={ref} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />;
-}
-
-function LoadingHeatCanvas({ group, width, height }: { group: string; width: number; height: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = ref.current;
-    const context = canvas?.getContext("2d");
-    if (!canvas || !context || !width || !height) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const seed = [...group].reduce((total, char) => total + char.charCodeAt(0), 0);
+    // Changing group melts the image on screen into the new one. A resized or
+    // first image has nothing to melt from, so it starts by drifting.
+    let morphing = !!previous && previous.columns === target.columns && previous.rows === target.rows;
+    let from = morphing && previous ? previous : target;
+    let start = performance.now();
+    let lastPaint = -Infinity;
     let frame = 0;
-    const paint = (now: number) => {
-      const time = now / 1000;
-      context.fillStyle = "#342606";
-      context.fillRect(0, 0, width, height);
-      context.globalCompositeOperation = "lighter";
-      for (let index = 0; index < 9; index += 1) {
-        const angle = time * (0.34 + (index % 3) * 0.05) + index * 1.7 + seed * 0.01;
-        const x = width * (0.5 + Math.cos(angle) * (0.22 + (index % 2) * 0.08));
-        const y = height * (0.5 + Math.sin(angle * 1.21) * (0.25 + (index % 3) * 0.05));
-        const radius = Math.max(width, height) * (0.27 + (index % 3) * 0.035);
-        const green = (index + seed) % 2 === 0;
-        const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-        gradient.addColorStop(0, green ? "rgba(173, 250, 27, 0.5)" : "rgba(255, 48, 3, 0.48)");
-        gradient.addColorStop(0.55, green ? "rgba(0, 200, 5, 0.18)" : "rgba(255, 48, 3, 0.17)");
-        gradient.addColorStop(1, "rgba(0, 0, 0, 0)");
-        context.fillStyle = gradient;
-        context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-      }
-      context.globalCompositeOperation = "source-over";
-      frame = requestAnimationFrame(paint);
+    if (!morphing) show(target);
+
+    const loop = (now: number) => {
+      frame = requestAnimationFrame(loop);
+      if (!morphing && now - lastPaint < DRIFT_FRAME_MS) return;
+      lastPaint = now;
+      const progress = Math.max(0, Math.min(1, (now - start) / (morphing ? MORPH_MS : DRIFT_STEP_MS)));
+      show(blendHeatGrids(from, target, morphing ? (1 - Math.cos(Math.PI * progress)) / 2 : progress));
+      if (progress < 1) return;
+      morphing = false;
+      from = target;
+      phaseRef.current += DRIFT_STEP_MS * DRIFT_SPEED;
+      target = buildHeatGrid(sources, width, height, phaseRef.current);
+      start = now;
     };
-    frame = requestAnimationFrame(paint);
+    frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [group, height, width]);
+  }, [height, rectangles, stocks, width]);
+
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden="true" />;
+}
+
+function StockLabels({ stocks, rectangles, large, leaving = false, onOpen }: {
+  stocks: HeatmapStock[];
+  rectangles: Map<string, Rectangle>;
+  large: boolean;
+  leaving?: boolean;
+  onOpen: (event: MouseEvent, symbol: string) => void;
+}) {
+  return (
+    <div className={cn("absolute inset-0", leaving ? "market-heat-leave pointer-events-none" : "market-heat-enter")} aria-hidden={leaving || undefined} inert={leaving}>
+      {stocks.map((stock) => {
+        const rect = rectangles.get(stock.symbol);
+        if (!rect) return null;
+        const fontSize = large
+          ? Math.max(18, Math.min(54, rect.width / 6, rect.height / 5))
+          : Math.max(12, Math.min(30, rect.width / 4.6, rect.height / 3.6));
+        return (
+          <Link
+            key={stock.symbol}
+            href={`/stock/${encodeURIComponent(stock.symbol)}`}
+            onClick={(event) => onOpen(event, stock.symbol)}
+            className="market-heat-stock absolute flex flex-col items-center justify-center text-center font-semibold leading-[1.12] tracking-tight"
+            style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, color: HEAT_INK, fontSize }}
+            aria-label={`${stock.name} (${stock.symbol}), ${formatPercent(stock.changePercent)}`}
+          >
+            <span>{stock.symbol}</span>
+            <span className="font-medium tabular-nums tracking-normal" style={{ fontSize: Math.max(rect.width < 64 ? 11 : 14, fontSize * 0.56) }}>{formatPercent(stock.changePercent)}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+function temperatureWord(change: number) {
+  if (change > 0.8) return "Hot";
+  if (change > 0.3) return "Warm";
+  if (change > -0.1) return "Mild";
+  if (change > -0.7) return "Cool";
+  return "Cold";
+}
+
+function HeatScale({ className }: { className?: string }) {
+  return (
+    <div className={cn("flex items-center gap-2 text-[13px] tabular-nums", className)} aria-hidden="true">
+      <span>-2%</span>
+      <span className="h-2 w-20 rounded-full lg:w-28" style={{ background: HEAT_SCALE_GRADIENT }} />
+      <span>+2%</span>
+    </div>
+  );
 }
 
 export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boolean }) {
   const [activeGroup, setActiveGroup] = useState(MARKET_HEATMAP_GROUPS[0].id);
-  const [stocks, setStocks] = useState<HeatmapStock[]>([]);
+  // The group on screen and the one it replaced, whose names fade out.
+  const [view, setView] = useState<{ id: number; stocks: HeatmapStock[]; leaving: HeatmapStock[] }>({ id: 0, stocks: [], leaving: [] });
+  const { stocks, leaving: leavingStocks } = view;
+  const groupCacheRef = useRef(new Map<string, { stocks: HeatmapStock[]; at: number }>());
   const [loading, setLoading] = useState(true);
-  const [previousStocks, setPreviousStocks] = useState<HeatmapStock[] | null>(null);
-  const [isTransitioning, setIsTransitioning] = useState(false);
-  const [tilesVisible, setTilesVisible] = useState(false);
+  const [sectorChanges, setSectorChanges] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailPayload | null>(null);
@@ -283,42 +203,48 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
     const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => observer.disconnect();
-  }, []);
+  // The heatmap unmounts while a stock is open, so measure it again on return.
+  }, [selectedSymbol]);
 
   useEffect(() => {
     const controller = new AbortController();
-    let revealTimer: number | undefined;
-    let transitionTimer: number | undefined;
-    setLoading(true);
-    setTilesVisible(false);
+    const show = (next: HeatmapStock[]) => {
+      setView((current) => ({ id: current.id + 1, stocks: next, leaving: current.stocks }));
+      setLoading(false);
+    };
     setError(null);
+    const cached = groupCacheRef.current.get(activeGroup);
+    if (cached && Date.now() - cached.at < GROUP_CACHE_MS) {
+      show(cached.stocks);
+      return;
+    }
+    // The old group stays on screen until the new one is ready to blend in.
+    setLoading(true);
     fetch(`/api/market-heatmap?group=${encodeURIComponent(activeGroup)}`, { signal: controller.signal })
       .then(async (response) => {
         const payload = await response.json() as { stocks?: HeatmapStock[]; error?: string };
         if (!response.ok) throw new Error(payload.error ?? "Unable to load heatmap.");
-        setPreviousStocks(stocks.length ? stocks : null);
-        setStocks(payload.stocks ?? []);
-        setLoading(false);
-        setIsTransitioning(stocks.length > 0);
-        revealTimer = window.setTimeout(() => setTilesVisible(true), 180);
-        transitionTimer = window.setTimeout(() => {
-          setPreviousStocks(null);
-          setIsTransitioning(false);
-        }, 1200);
+        const next = payload.stocks ?? [];
+        if (next.length) groupCacheRef.current.set(activeGroup, { stocks: next, at: Date.now() });
+        show(next);
       })
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Unable to load heatmap.");
-      })
-      .finally(() => { if (!controller.signal.aborted && !revealTimer) setLoading(false); });
-    return () => {
-      controller.abort();
-      if (revealTimer) window.clearTimeout(revealTimer);
-      if (transitionTimer) window.clearTimeout(transitionTimer);
-    };
-  // `stocks` deliberately is not a dependency: it is the exact visual state
-  // held in place while the next section is being requested.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+        if (controller.signal.aborted) return;
+        setError(reason instanceof Error ? reason.message : "Unable to load heatmap.");
+        setLoading(false);
+      });
+    return () => controller.abort();
   }, [activeGroup]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/market-heatmap/sectors", { signal: controller.signal })
+      .then((response) => response.ok ? response.json() as Promise<{ changes?: Record<string, number | null> }> : null)
+      .then((payload) => { if (payload?.changes) setSectorChanges(payload.changes); })
+      // The heatmap still works without sector temperatures.
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     function handleMarketPreview(event: Event) {
@@ -331,6 +257,8 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
 
   useEffect(() => {
     if (!selectedSymbol) return;
+    // Otherwise the old names would flash again when the heatmap comes back.
+    setView((current) => ({ ...current, leaving: [] }));
     const symbol = selectedSymbol;
     const controller = new AbortController();
     async function loadDetail() {
@@ -354,77 +282,46 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
 
   const selected = MARKET_HEATMAP_GROUPS.find((group) => group.id === activeGroup) ?? MARKET_HEATMAP_GROUPS[0];
   const rectangles = useMemo(() => makeTreemap(stocks, { x: 0, y: 0, width: size.width, height: size.height }), [size, stocks]);
-  const previousRectangles = useMemo(() => previousStocks ? makeTreemap(previousStocks, { x: 0, y: 0, width: size.width, height: size.height }) : null, [previousStocks, size]);
+  const leavingRectangles = useMemo(() => makeTreemap(leavingStocks, { x: 0, y: 0, width: size.width, height: size.height }), [leavingStocks, size]);
+  const selectedChange = sectorChanges[selected.id] ?? null;
+
+  function openStock(event: MouseEvent, symbol: string) {
+    if (!desktopLayout) return;
+    event.preventDefault();
+    setSelectedSymbol(symbol);
+  }
+
+  // Links take their color inline: the global `a` rule overrides text classes.
+  const heading = (
+    <div key={selected.id} className="market-heat-title">
+      <h1 id="market-heatmap-title" className={cn("truncate text-4xl font-bold", desktopLayout ? "text-[#0b0b0d]" : "text-text-primary")}>{selected.label}</h1>
+      <div className={cn("mt-1 flex items-center gap-x-5", !desktopLayout && "justify-between")}>
+        <Link
+          href={`/stock/${encodeURIComponent(selected.sectorFund.symbol)}`}
+          onClick={(event) => openStock(event, selected.sectorFund.symbol)}
+          className="pointer-events-auto whitespace-nowrap text-base font-medium underline-offset-4 hover:underline"
+          style={{ color: desktopLayout ? HEAT_INK : "var(--color-text-muted)" }}
+          aria-label={`${selected.sectorFund.name}, ${formatPercent(selectedChange)}`}
+        >
+          {selectedChange === null ? selected.sectorFund.symbol : `${temperatureWord(selectedChange)}, ${selected.sectorFund.symbol} ${formatPercent(selectedChange)}`}
+        </Link>
+        <HeatScale className={cn("shrink-0", desktopLayout ? "text-[#0b0b0d]" : "text-text-muted")} />
+      </div>
+    </div>
+  );
 
   return (
     <section
-      className={cn("overflow-hidden bg-black", desktopLayout ? "flex h-[calc(100dvh-var(--header-height,0px))] min-h-0" : "flex h-[100dvh] min-h-0 flex-col")}
-      aria-labelledby="market-heatmap-title"
+      className={cn("market-heat-page flex min-h-0 flex-col overflow-hidden bg-black", desktopLayout ? "h-[calc(100dvh-var(--header-height,0px))]" : "h-[100dvh]")}
+      style={desktopLayout ? undefined : { paddingBottom: "calc(max(env(safe-area-inset-bottom) - 1rem, 0px) + 4.35rem)" }}
+      aria-labelledby={selectedSymbol && desktopLayout ? undefined : "market-heatmap-title"}
     >
-      {/* Desktop uses a watchlist-style selector rail; mobile gets a compact
-          title bar followed by a horizontally swipeable group selector. */}
-      {desktopLayout ? (
-        <aside className="desktop-alert-glass desktop-list-holder m-3 flex w-1/6 shrink-0 flex-col overflow-hidden rounded-3xl border border-white/15">
-          <div className="shrink-0 px-6 pb-4 pt-6">
-            <p className="mt-2 text-3xl font-semibold tracking-normal text-text-primary">Heatmaps</p>
-            <h2 id="market-heatmap-title" className="text-sm font-medium uppercase tracking-[0.18em] text-accent">Market</h2>
-          </div>
-          <div className="no-scrollbar flex-1 overflow-y-auto px-2 pb-2" role="tablist" aria-label="Market groups" aria-orientation="vertical">
-            {MARKET_HEATMAP_GROUPS.map((group) => {
-              const isActive = !selectedSymbol && group.id === activeGroup;
-              return (
-                <button
-                  key={group.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => { setSelectedSymbol(null); setDetail(null); setDetailError(null); setActiveGroup(group.id); }}
-                  className={cn("desktop-alert-glass desktop-alert-glass-list-item market-heatmap-list-item mx-0.5 my-0.5 flex w-[calc(100%-0.25rem)] items-center gap-3 rounded-3xl border-2 px-4 py-3.5 text-left transition-[filter,border-color,transform,box-shadow] select-none hover:-translate-y-0.5 hover:brightness-110 active:translate-y-0", isActive && "is-selected")}
-                >
-                  <OptionalSvgIcon name={group.id} selected={isActive} fallbackToBaseWhenSelected className={group.id === "semiconductors" ? "h-6 w-6" : "h-8 w-8"} colorClassName="text-accent" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-bold text-text-primary">{group.label}</span>
-                    <span className="mt-0.5 block text-xs text-text-muted">{group.symbols.length} stocks</span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-      ) : (
-      <>
-        <div className="sticky top-0 z-30 shrink-0 px-4 pb-4" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-          <div
-            className="pointer-events-none absolute inset-x-0 top-0 -z-10"
-            style={{
-              height: "calc(100% - 0.75rem)",
-              backdropFilter: "blur(var(--phone-list-header-blur))",
-              WebkitBackdropFilter: "blur(var(--phone-list-header-blur))",
-              backgroundColor: "var(--color-background)",
-            }}
-          />
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <h1 id="market-heatmap-title" className="text-4xl font-bold text-text-primary">Heatmaps</h1>
-              <p className="mt-1 text-xs font-semibold uppercase tracking-widest text-accent">Market</p>
-            </div>
-            <ThemeSiteLogo />
-          </div>
+      {!desktopLayout && (
+        <div className="shrink-0 px-4 pb-3" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
+          {heading}
         </div>
-        <div className="relative z-20 shrink-0 border-b border-white/10 bg-black">
-          <div className="no-scrollbar flex snap-x snap-mandatory gap-2 overflow-x-auto px-4 pb-3" role="tablist" aria-label="Market groups">
-            {MARKET_HEATMAP_GROUPS.map((group) => (
-              <button key={group.id} type="button" role="tab" aria-selected={group.id === activeGroup} onClick={() => setActiveGroup(group.id)} className={cn("inline-flex shrink-0 snap-start items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors", group.id === activeGroup ? "border-accent bg-accent text-on-accent" : "border-border-subtle text-text-muted hover:border-accent/50 hover:text-text-primary")}>
-                <OptionalSvgIcon name={group.id} selected={group.id === activeGroup} fallbackToBaseWhenSelected className={group.id === "semiconductors" ? "h-3 w-3" : "h-4 w-4"} colorClassName="text-accent" />
-                {group.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </>
       )}
 
-      <div className={desktopLayout ? "flex min-h-0 min-w-0 flex-1 flex-col" : "contents"}>
       {selectedSymbol && desktopLayout ? (
         <div ref={detailColumnRef} className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto">
           {detailLoading ? <div className="flex h-full items-center justify-center text-sm text-text-muted">Loading {selectedSymbol}…</div>
@@ -432,54 +329,42 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
             : detail ? <div className="px-6 py-8"><DesktopStockDetail stock={detail.stock} currentPrice={detail.currentPrice} sentiment={detail.sentiment} metrics={detail.metrics} chartHeightClassName="h-[384px]" earningsCalendarContainerRef={detailColumnRef} hideCursorDateTooltip /></div>
             : null}
         </div>
-      ) : <>
-      <div ref={areaRef} className={cn("relative flex-1 overflow-hidden border border-white/10 bg-[#342606]", desktopLayout ? "mx-3 mt-3 min-h-0 rounded-3xl" : "min-h-0 rounded-none border-x-0 border-b-0")} role="tabpanel" aria-live="polite">
-        {loading && !stocks.length && <LoadingHeatCanvas group={activeGroup} width={size.width} height={size.height} />}
-        {!!previousStocks?.length && isTransitioning && previousRectangles && <HeatCanvas stocks={previousStocks} rectangles={previousRectangles} width={size.width} height={size.height} className="heatmap-fade-out" />}
-        {!!stocks.length && !error && <HeatCanvas key={activeGroup} stocks={stocks} rectangles={rectangles} width={size.width} height={size.height} className={isTransitioning ? "heatmap-fade-in" : undefined} />}
-        {!!stocks.length && !error && <HeatmapDotGrid containerRef={areaRef} width={size.width} height={size.height} />}
-        {!loading && !error && <div className="absolute inset-0">
-          {stocks.map((stock) => {
-            const rect = rectangles.get(stock.symbol);
-            if (!rect) return null;
-            const gap = 5;
-            const compact = rect.width < 130 || rect.height < 94;
-            const tileStyle: CSSProperties = {
-              left: rect.x + gap,
-              top: rect.y + gap,
-              width: Math.max(0, rect.width - gap * 2),
-              height: Math.max(0, rect.height - gap * 2),
-              opacity: tilesVisible ? 1 : 0,
-            };
-            return (
-              <Link key={stock.symbol} href={`/stock/${encodeURIComponent(stock.symbol)}`} onClick={(event) => { if (desktopLayout) { event.preventDefault(); setSelectedSymbol(stock.symbol); } }} className={cn("heatmap-tile absolute flex flex-col overflow-hidden border border-white/10 bg-black/15 p-3 text-left transition-opacity duration-200 hover:z-10 hover:bg-black/30 hover:ring-1 hover:ring-white/50", desktopLayout ? "rounded-3xl" : "rounded-lg")} style={tileStyle} aria-label={`${stock.name} (${stock.symbol}), ${formatPercent(stock.changePercent)}`}>
-                <span className={cn("font-bold tracking-tight text-white", compact ? "text-base" : "text-2xl")}>{stock.symbol}</span>
-                <span className={cn("mt-1 truncate text-white/70", compact ? "text-xs" : "text-sm")}>{stock.name}</span>
-                <span className={cn("mt-auto font-semibold", compact ? "text-sm" : "text-lg", (stock.changePercent ?? 0) >= 0 ? "text-[#adfa1b]" : "text-[#ff7560]")}>{formatPercent(stock.changePercent)}</span>
-              </Link>
-            );
-          })}
-        </div>}
-        {error && <div className="absolute inset-0 flex items-center justify-center text-sm text-negative">{error}</div>}
+      ) : (
+        <div ref={areaRef} className="relative min-h-0 flex-1 overflow-hidden" role="tabpanel" aria-live="polite" aria-busy={loading}>
+          {!stocks.length && !error && <div className="market-heat-loading absolute inset-0" style={{ background: HEAT_SCALE_GRADIENT }} />}
+          {!!stocks.length && !error && <HeatCanvas stocks={stocks} rectangles={rectangles} width={size.width} height={size.height} />}
+          {!error && !!leavingStocks.length && <StockLabels key={`leaving-${view.id}`} stocks={leavingStocks} rectangles={leavingRectangles} large={desktopLayout} leaving onOpen={openStock} />}
+          {!error && !!stocks.length && <StockLabels key={view.id} stocks={stocks} rectangles={rectangles} large={desktopLayout} onOpen={openStock} />}
+          {desktopLayout && (
+            <div className="pointer-events-none absolute left-6 top-5">
+              {heading}
+            </div>
+          )}
+          {error && <div className="absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-negative">{error}</div>}
+        </div>
+      )}
+
+      <div className="no-scrollbar relative z-30 flex shrink-0 overflow-x-auto bg-black" role="tablist" aria-label="Market groups">
+        {MARKET_HEATMAP_GROUPS.map((group) => {
+          const isActive = !(selectedSymbol && desktopLayout) && group.id === activeGroup;
+          const change = sectorChanges[group.id] ?? null;
+          return (
+            <button
+              key={group.id}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              onClick={(event) => { setSelectedSymbol(null); setDetail(null); setDetailError(null); setActiveGroup(group.id); event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }); }}
+              className={cn("relative flex-auto whitespace-nowrap px-3 pb-2.5 pt-4 text-left text-sm font-semibold lg:px-2 lg:text-[13px] leading-tight transition-colors duration-500", isActive ? "bg-accent text-on-accent" : "text-text-primary hover:bg-panel-muted")}
+            >
+              <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{ background: change === null ? "var(--color-border-subtle)" : heatColor(heatForChange(change)) }} />
+              {group.label}
+              <span className={cn("mt-0.5 block font-medium tabular-nums", isActive ? "opacity-70" : "text-text-muted")}>{change === null ? "\u2013" : formatPercent(change)}</span>
+            </button>
+          );
+        })}
       </div>
-      <div className={cn("shrink-0", desktopLayout ? "mx-3 mb-3 pt-3" : "hidden")} aria-label="Sector fund">
-        {selected.sectorFund && (
-          <Link
-            href={`/stock/${encodeURIComponent(selected.sectorFund.symbol)}`}
-            onClick={(event) => { if (desktopLayout) { event.preventDefault(); setSelectedSymbol(selected.sectorFund!.symbol); } }}
-            className="flex min-h-16 w-full items-center justify-between rounded-2xl border border-white/10 bg-panel-muted/70 px-5 text-left transition-colors hover:border-accent/50 hover:bg-panel-muted"
-          >
-            <span>
-              <span className="block text-xs font-medium uppercase tracking-[0.14em] text-text-muted">Sector fund</span>
-              <span className="mt-1 block text-sm text-text-primary">{selected.sectorFund.name}</span>
-            </span>
-            <span className="text-lg font-bold text-accent">{selected.sectorFund.symbol}</span>
-          </Link>
-        )}
-      </div>
-      </>}
-      </div>
-      <style>{`@keyframes heatmap-fade-out { 0% { opacity: 1; } 30% { opacity: .95; } 60% { opacity: .75; } 80% { opacity: .3; } 100% { opacity: 0; } } @keyframes heatmap-fade-in { 0% { opacity: 0; } 30% { opacity: .5; } 60% { opacity: .8; } 80% { opacity: .95; } 100% { opacity: 1; } } .heatmap-fade-out, .heatmap-fade-in { animation: 1200ms cubic-bezier(.4, 0, .2, 1) both; } .heatmap-fade-out { animation-name: heatmap-fade-out; } .heatmap-fade-in { animation-name: heatmap-fade-in; } @media (prefers-reduced-motion: reduce) { .heatmap-tile, .heatmap-fade-out, .heatmap-fade-in { animation: none !important; transition: none !important; } }`}</style>
+      <style>{`@keyframes market-heat-fade { from { opacity: 0; } } .market-heat-enter { animation: market-heat-fade 800ms ease-in-out 350ms backwards; } .market-heat-leave { animation: market-heat-fade 550ms ease-in-out reverse forwards; } .market-heat-title { animation: market-heat-fade 600ms ease-out; } .market-heat-stock > span { transition: transform 200ms ease; } @media (hover: hover) { .market-heat-stock:hover > span { transform: scale(1.06); } } .market-heat-stock:focus-visible { outline: 2px solid #0b0b0d; outline-offset: -6px; border-radius: 1rem; } @keyframes market-heat-loading { 50% { opacity: .55; } } .market-heat-loading { filter: blur(40px); transform: scale(1.2); animation: market-heat-loading 1.8s ease-in-out infinite; } @media (prefers-reduced-motion: reduce) { .market-heat-stock > span { transition: none; } .market-heat-enter, .market-heat-title { animation: none; } .market-heat-leave { display: none; } .market-heat-loading { animation: none; } }`}</style>
     </section>
   );
 }

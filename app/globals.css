@@ -779,6 +779,10 @@ a {
   text-decoration: none;
 }
 
+/* The market gradient runs right up to the header, so the search bar's soft
+   shadow would show on it as a dark smudge. */
+body:has(.market-heat-page) .search-input-glass { box-shadow: none !important; }
+
 button,
 input {
   font: inherit;
@@ -945,16 +949,8 @@ html.light-mode .mobile-watchlist-row-separator {
   .desktop-alert-glass.desktop-alert-glass-list-item.is-lifted.is-selected {
     border-color: var(--color-accent) !important;
   }
-  .desktop-alert-glass.desktop-alert-glass-list-item.is-lifted:not(.is-selected),
-  .desktop-alert-glass.market-heatmap-list-item:hover:not(.is-selected),
-  .desktop-alert-glass.market-heatmap-list-item:focus-visible:not(.is-selected),
-  .desktop-alert-glass.market-heatmap-list-item:active:not(.is-selected) {
+  .desktop-alert-glass.desktop-alert-glass-list-item.is-lifted:not(.is-selected) {
     border-color: rgba(145, 151, 158, 0.72) !important;
-  }
-  .desktop-alert-glass.market-heatmap-list-item:hover,
-  .desktop-alert-glass.market-heatmap-list-item:focus-visible,
-  .desktop-alert-glass.market-heatmap-list-item:active {
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28) !important;
   }
 }
 /* Desktop watchlist page only: swap the overall page background in light
