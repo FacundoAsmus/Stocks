@@ -3,8 +3,8 @@ export type MarketHeatmapGroup = {
   label: string;
   icon: string;
   symbols: string[];
-  /** Broad fund representing the selected market group, when available. */
-  sectorFund?: { symbol: string; name: string };
+  /** Broad fund representing the market group. Its daily change is the group's temperature. */
+  sectorFund: { symbol: string; name: string };
   /** Treasury funds have no company market cap, so their relative AUM is fixed here. */
   staticWeights?: Record<string, number>;
 };
@@ -22,12 +22,13 @@ export const MARKET_HEATMAP_GROUPS: MarketHeatmapGroup[] = [
   { id: "materials", label: "Materials", icon: "materials_icon.svg", symbols: ["LIN", "SHW", "FCX", "ECL", "NEM"], sectorFund: { symbol: "XLB", name: "Materials Select Sector SPDR Fund" } },
   { id: "real-estate", label: "Real Estate", icon: "real_state_icon.svg", symbols: ["WELL", "PLD", "AMT", "EQIX", "SPG"], sectorFund: { symbol: "XLRE", name: "Real Estate Select Sector SPDR Fund" } },
   { id: "utilities", label: "Utilities", icon: "utilities_icon.svg", symbols: ["NEE", "SO", "DUK", "AEP", "EXC"], sectorFund: { symbol: "XLU", name: "Utilities Select Sector SPDR Fund" } },
-  { id: "metals", label: "Metals", icon: "metals_icon.svg", symbols: ["FCX", "NEM", "SCCO", "GOLD"] },
+  { id: "metals", label: "Metals", icon: "metals_icon.svg", symbols: ["FCX", "NEM", "SCCO", "GOLD"], sectorFund: { symbol: "XME", name: "SPDR S&P Metals & Mining ETF" } },
   {
     id: "treasury-bonds",
     label: "Treasury Bonds",
     icon: "broad_tresury_icon.svg",
     symbols: ["TLT", "IEF", "SHY", "BIL", "TIP"],
+    sectorFund: { symbol: "GOVT", name: "iShares U.S. Treasury Bond ETF" },
     // Relative fund-size weights only; update these together whenever the
     // desired visual weighting needs refreshing.
     staticWeights: { TLT: 100, IEF: 52, SHY: 39, BIL: 35, TIP: 19 },
