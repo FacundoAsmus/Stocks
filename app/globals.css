@@ -123,47 +123,9 @@ html.light-mode {
   backdrop-filter: none;
   outline: none;
 }
-.phone-watchlist-cover {
-  position: relative;
-  isolation: isolate;
-  display: flex;
-  height: clamp(20rem, 50svh, 28rem);
-  flex-direction: column;
-  justify-content: flex-end;
-  padding: 0 1.25rem 1.5rem;
-  text-align: center;
+.phone-watchlist-title-spacer {
+  height: calc(env(safe-area-inset-top) + 5.5rem);
 }
-.phone-watchlist-cover-photo {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: url("/images/watchlist-cover.webp") 50% 0 / cover no-repeat;
-  -webkit-mask-image: linear-gradient(#000 44%, rgb(0 0 0 / 0.5) 64%, transparent 90%);
-  mask-image: linear-gradient(#000 44%, rgb(0 0 0 / 0.5) 64%, transparent 90%);
-}
-html.light-mode .phone-watchlist-cover-photo {
-  -webkit-mask-image: linear-gradient(#000 40%, transparent 72%);
-  mask-image: linear-gradient(#000 40%, transparent 72%);
-}
-.phone-watchlist-title-bar {
-  padding: calc(env(safe-area-inset-top) + 0.625rem) 1rem 0.625rem;
-  background: color-mix(in srgb, var(--color-background) 80%, transparent);
-  -webkit-backdrop-filter: blur(var(--phone-list-header-blur));
-  backdrop-filter: blur(var(--phone-list-header-blur));
-  transition: opacity 200ms ease;
-}
-/* Hairline starts at the text (1.25rem gutter + 2.5rem logo + 0.75rem gap). */
-.phone-watchlist-row:not(:last-child)::after {
-  content: "";
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 4.5rem;
-  height: 1px;
-  background: var(--color-border-subtle);
-  pointer-events: none;
-}
-.phone-watchlist-row { position: relative; }
 .phone-menu-icon {
   color: var(--phone-menu-icon);
   transform: translateY(0);
@@ -900,6 +862,12 @@ input {
    distinct from the page/detail-panel background on either side of it. */
 .watchlist-list-panel { background: #0e0e0e; }
 html.light-mode .watchlist-list-panel { background: #ececec; }
+.mobile-watchlist-row-separator {
+  border-color: transparent !important;
+}
+html.light-mode .mobile-watchlist-row-separator {
+  border-color: transparent !important;
+}
 .watchlist-lower-outline,
 .watchlist-lower-outline-taper {
   position: absolute;
