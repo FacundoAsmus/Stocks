@@ -1,26 +1,25 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Reorder, useDragControls } from "framer-motion";
-import { Area, AreaChart, ResponsiveContainer, YAxis } from "recharts";
 
 import { SECTOR_ETFS } from "@/components/market/EtfList";
 import { StockLogo } from "@/components/StockLogo";
 import { formatPercent } from "@/lib/format";
 import { DEFAULT_WATCHLIST } from "@/lib/constants";
 import { subscribeToMarketRefresh } from "@/lib/marketRefresh";
-import { revealSparklineOnDataChange } from "@/lib/sparklineReveal";
+import { shortCompanyName } from "@/lib/shortCompanyName";
 import { WheelPrice } from "@/components/PriceChart";
-import { cn } from "@/lib/utils";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 import { isUsEquityMarketOpen } from "@/lib/usMarketHours";
 import type { StockSummary } from "@/types/stock";
 
 const STORAGE_KEY = "market-lens-watchlist";
 
-function MarketStatusDot() {
-  const [marketOpen, setMarketOpen] = useState(false);
+function MarketStatus() {
+  // null until mounted: the server's clock must not decide what the phone shows.
+  const [marketOpen, setMarketOpen] = useState<boolean | null>(null);
   const [beat, setBeat] = useState(0);
 
   useEffect(() => {
@@ -35,11 +34,37 @@ function MarketStatusDot() {
   }, []);
 
   return (
-    <span role="status" aria-label={marketOpen ? "Market open" : "Market closed"} title={marketOpen ? "Market open" : "Market closed"} className="relative mt-1 flex h-10 w-10 items-center justify-center">
-      {marketOpen && <span key={beat} aria-hidden="true" className="market-open-beat absolute h-2.5 w-2.5 rounded-full" />}
-      <span aria-hidden="true" className="relative z-[1] h-2.5 w-2.5 rounded-full" style={{ backgroundColor: marketOpen ? "var(--color-positive)" : "var(--color-text-muted)" }} />
-    </span>
+    <p role="status" className="mt-1.5 flex h-6 items-center justify-center gap-2 text-base font-semibold text-text-primary">
+      {marketOpen !== null && (
+        <>
+          <span aria-hidden="true" className="relative flex h-2 w-2">
+            {marketOpen && <span key={beat} className="market-open-beat absolute inset-0 rounded-full" />}
+            <span className="relative h-2 w-2 rounded-full" style={{ backgroundColor: marketOpen ? "var(--color-positive)" : "var(--color-text-muted)" }} />
+          </span>
+          {marketOpen ? "Market open" : "Market closed"}
+        </>
+      )}
+    </p>
   );
+}
+
+// The photo is a CSS background so desktop, where this is hidden, never downloads it.
+function WatchlistCover() {
+  return (
+    <div className="phone-watchlist-cover">
+      <div aria-hidden="true" className="phone-watchlist-cover-photo" />
+      <h1 className="text-4xl font-bold text-text-primary">Your Stocks</h1>
+      <MarketStatus />
+    </div>
+  );
+}
+
+function companyLabel(stock: StockSummary) {
+  const etf = SECTOR_ETFS.find((e) => e.symbol === stock.symbol);
+  if (etf) return etf.name;
+  const short = shortCompanyName(stock.symbol, stock.name);
+  // Some short names are just the ticker (AMD), which would print it twice.
+  return short === stock.symbol ? stock.name : short;
 }
 
 function readWatchlist(): string[] {
@@ -63,68 +88,27 @@ function writeWatchlist(symbols: string[]) {
   window.dispatchEvent(new StorageEvent("storage", { key: STORAGE_KEY }));
 }
 
-function MiniSparkline({ stock }: { stock: StockSummary }) {
-  const isPos = (stock.changePercent ?? 0) >= 0;
-  const currentPrice = stock.price ?? 0;
-  const yesterdayClose = currentPrice - (stock.change ?? 0);
-  const data = stock.sparkline?.length
-    ? [{ close: yesterdayClose, time: 0 }, ...stock.sparkline]
-    : [{ time: 0, close: yesterdayClose }, { time: 1, close: currentPrice }];
-  const graphDataKey = `${stock.price ?? ""}:${data.map((point) => `${point.time}:${point.close}`).join("|")}`;
-  const graphRef = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    revealSparklineOnDataChange(graphRef.current, stock.symbol, graphDataKey);
-  }, [stock.symbol, graphDataKey]);
-  return (
-    <div ref={graphRef} className="h-10 w-20 shrink-0 pointer-events-none">
-      <ResponsiveContainer width="100%" height="100%">
-        <AreaChart data={data} margin={{ left: 0, right: 0, top: 2, bottom: 2 }}>
-          <YAxis domain={["dataMin", "dataMax"]} hide width={0} />
-          <Area
-            type="monotone"
-            dataKey="close"
-            stroke={isPos ? "#00c805" : "#ff3003"}
-            fill="transparent"
-            strokeWidth={2}
-            strokeLinecap="round"
-            dot={false}
-            isAnimationActive={false}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
 function RowContent({ stock }: { stock: StockSummary }) {
   const isPos = (stock.changePercent ?? 0) >= 0;
   const isEtf = SECTOR_ETFS.some((e) => e.symbol === stock.symbol);
   const hasStockLogo = !!stock.logo && !isEtf;
   return (
     <>
-      <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
-        <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-3xl pointer-events-none">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
+        <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-3xl pointer-events-none">
           <StockLogo logo={hasStockLogo ? stock.logo : undefined} size={48}
-            sizeClassName="h-9 w-9 shrink-0"
-            imageClassName="h-9 w-9 rounded-3xl bg-white/5 object-contain shrink-0 pointer-events-none"
-            fallbackClassName="h-9 w-9 shrink-0 rounded-3xl object-contain pointer-events-none" />
+            sizeClassName="h-10 w-10 shrink-0"
+            imageClassName="h-10 w-10 rounded-3xl bg-white/5 object-contain shrink-0 pointer-events-none"
+            fallbackClassName="h-10 w-10 shrink-0 rounded-3xl object-contain pointer-events-none" />
           <span aria-hidden="true" className="watchlist-lower-outline" />
         </div>
         <span className="min-w-0 pointer-events-none">
-          <span className="block text-sm font-bold text-text-primary truncate">{stock.symbol}</span>
+          <span className="block truncate text-[17px] font-semibold leading-snug text-text-primary">{stock.symbol}</span>
+          <span className="block truncate text-sm leading-snug text-text-muted">{companyLabel(stock)}</span>
         </span>
       </div>
-      <MiniSparkline stock={stock} />
-      <span className="flex min-w-0 flex-1 basis-0 justify-end pointer-events-none">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 text-sm font-bold",
-            isPos ? "text-positive" : "text-negative"
-          )}
-        >
-          <WheelPrice value={formatPercent(stock.changePercent)} size="badge" colorClass={isPos ? "text-positive" : "text-negative"} compact />
-          <span aria-hidden="true">{isPos ? "▲" : "▼"}</span>
-        </span>
+      <span className="shrink-0 text-[17px] font-semibold pointer-events-none">
+        <WheelPrice value={formatPercent(stock.changePercent)} size="badge" colorClass={isPos ? "text-positive" : "text-negative"} compact />
       </span>
     </>
   );
@@ -142,29 +126,16 @@ function withResistance(raw: number) {
 
 const SETTLE_TRANSITION = "transform 0.3s cubic-bezier(0.16, 1, 0.3, 1)";
 
-function MobileWatchlistSkeleton() {
+function WatchlistRowsSkeleton() {
   return (
-    <div className="min-h-screen pb-24" role="status" aria-label="Loading your watchlist">
-      <div className="px-4 pb-4" style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}>
-        <div className="mb-2 h-10 w-52 max-w-full rounded-lg bg-panel-muted" />
-        <div className="h-3 w-24 rounded-full bg-panel-muted/70" />
-      </div>
-      <div className="flex flex-col gap-2">
-        {Array.from({ length: 8 }, (_, index) => (
-          <div key={index} className="mobile-watchlist-row-separator relative flex h-[68px] items-center gap-3 overflow-hidden rounded-3xl border bg-black px-4 py-3.5">
-            <span aria-hidden="true" className="watchlist-lower-outline" />
-            <span aria-hidden="true" className="watchlist-lower-outline-taper" />
-            <div className="flex min-w-0 flex-1 basis-0 items-center gap-3">
-              <div className="h-9 w-9 shrink-0 rounded-full bg-panel-muted" />
-              <div className="h-4 min-w-0 flex-1 rounded-full bg-panel-muted" />
-            </div>
-            <div className="h-10 w-20 shrink-0 rounded-md bg-panel-muted/70" />
-            <div className="flex min-w-0 flex-1 basis-0 justify-end">
-              <div className="h-3 w-10 shrink-0 rounded bg-panel-muted" />
-            </div>
-          </div>
-        ))}
-      </div>
+    <div role="status" aria-label="Loading your watchlist">
+      {Array.from({ length: 8 }, (_, index) => (
+        <div key={index} className="phone-watchlist-row flex h-16 items-center gap-3 px-5">
+          <div className="h-10 w-10 shrink-0 rounded-full bg-panel-muted" />
+          <div className="h-4 w-24 rounded-full bg-panel-muted" />
+          <div className="ml-auto h-4 w-14 rounded-full bg-panel-muted" />
+        </div>
+      ))}
     </div>
   );
 }
@@ -350,7 +321,7 @@ function WatchlistRow({
       layout="position"
       initial={false}
       animate={isRemoving ? { height: 0, opacity: 0, scale: 0.96, marginTop: 0, marginBottom: 0 } : { height: "auto", opacity: 1, scale: 1 }}
-      className="mobile-watchlist-row-separator relative overflow-hidden rounded-3xl border bg-black select-none"
+      className="phone-watchlist-row relative overflow-hidden bg-black select-none"
       whileDrag={{
         scale: 1.03,
         boxShadow: "0 16px 40px rgba(0,0,0,0.55)",
@@ -380,7 +351,7 @@ function WatchlistRow({
 
         <div
           ref={innerRef}
-          className="flex items-center gap-1 pl-4 pr-4 py-3.5 bg-black"
+          className="flex h-16 items-center bg-black px-5"
           style={{
             transform: "translateX(0px)",
             willChange: "transform",
@@ -391,7 +362,7 @@ function WatchlistRow({
           suppressHydrationWarning
         >
           <div
-            className="flex items-center gap-3 flex-1 min-w-0 cursor-grab active:cursor-grabbing"
+            className="flex h-full items-center gap-3 flex-1 min-w-0 cursor-grab active:cursor-grabbing"
             onClick={() => {
               if (isDragging) return;
               if (revealedRef.current) {
@@ -406,8 +377,6 @@ function WatchlistRow({
           </div>
         </div>
       </div>
-      <span aria-hidden="true" className="watchlist-lower-outline" />
-      <span aria-hidden="true" className="watchlist-lower-outline-taper" />
     </Reorder.Item>
   );
 }
@@ -417,7 +386,9 @@ export function MobileWatchlist() {
   const [stocks, setStocks] = useState<Map<string, StockSummary>>(new Map());
   const [loading, setLoading] = useState(true);
   const [watchlistInitialized, setWatchlistInitialized] = useState(false);
-  const [titleBarScrolled, setTitleBarScrolled] = useState(false);
+  const [titleBarVisible, setTitleBarVisible] = useState(false);
+  const titleBarRef = useRef<HTMLDivElement>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
   const [removingSymbols, setRemovingSymbols] = useState<Set<string>>(() => new Set());
   const removalTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const symbolQuery = [...symbols].sort().join(",");
@@ -428,7 +399,12 @@ export function MobileWatchlist() {
   }, []);
 
   useEffect(() => {
-    const updateTitleBar = () => setTitleBarScrolled(window.scrollY > 0);
+    // Show the small title once the cover's own title has scrolled under it.
+    const updateTitleBar = () => {
+      const title = coverRef.current?.querySelector("h1");
+      const bar = titleBarRef.current;
+      if (title && bar) setTitleBarVisible(title.getBoundingClientRect().bottom < bar.offsetHeight);
+    };
     updateTitleBar();
     window.addEventListener("scroll", updateTitleBar, { passive: true });
     return () => window.removeEventListener("scroll", updateTitleBar);
@@ -520,38 +496,27 @@ export function MobileWatchlist() {
 
   const orderedStocks = symbols.map((s) => stocks.get(s)).filter(Boolean) as StockSummary[];
 
-  if (!watchlistInitialized || (loading && !orderedStocks.length)) return <MobileWatchlistSkeleton />;
+  const showSkeleton = !watchlistInitialized || (loading && !orderedStocks.length);
 
   return (
-    <div className="pb-24">
+    <div className="min-h-screen bg-black pb-24">
       <div
-        className="fixed inset-x-0 top-0 z-30 px-4 pb-4 flex items-end justify-between gap-3"
+        ref={titleBarRef}
+        aria-hidden="true"
+        className="phone-watchlist-title-bar pointer-events-none fixed inset-x-0 top-0 z-30 text-center text-[17px] font-semibold text-text-primary"
         data-stock-sheet-pinned-header
-        style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}
+        style={{ opacity: titleBarVisible ? 1 : 0 }}
       >
-        <div
-          className="absolute inset-x-0 top-0 -z-10 pointer-events-none"
-          style={{
-            height: "calc(100% - 0.75rem)",
-            backdropFilter: "blur(var(--phone-list-header-blur))",
-            WebkitBackdropFilter: "blur(var(--phone-list-header-blur))",
-            backgroundColor: titleBarScrolled
-              ? "color-mix(in srgb, var(--color-background) 68%, transparent)"
-              : "var(--color-background)",
-          }}
-        />
-        <div className="flex min-w-0 flex-1 items-start justify-between">
-          <div>
-            <h1 className="text-4xl font-bold text-text-primary">Your Stocks</h1>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-widest text-accent">Watchlist</p>
-          </div>
-          <MarketStatusDot />
-        </div>
+        Your Stocks
       </div>
-      <div aria-hidden="true" className="phone-watchlist-title-spacer" />
+      <div ref={coverRef}>
+        <WatchlistCover />
+      </div>
 
-      {orderedStocks.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-24 gap-3 text-center">
+      {showSkeleton ? (
+        <WatchlistRowsSkeleton />
+      ) : orderedStocks.length === 0 ? (
+        <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
           <p className="text-lg font-semibold text-text-primary">Your watchlist is empty</p>
           <p className="text-sm text-text-muted">Search for stocks to add them.</p>
         </div>
@@ -561,7 +526,7 @@ export function MobileWatchlist() {
           axis="y"
           values={orderedStocks.map((s) => s.symbol)}
           onReorder={handleReorder}
-          className="mx-2 mt-[0.95rem] flex flex-col gap-2 rounded-3xl bg-black"
+          className="flex flex-col bg-black"
         >
           {orderedStocks.map((stock) => (
             <WatchlistRow key={stock.symbol} stock={stock} onRemove={handleRemove} isRemoving={removingSymbols.has(stock.symbol)} />
