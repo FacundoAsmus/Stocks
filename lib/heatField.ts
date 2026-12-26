@@ -125,6 +125,15 @@ export function buildHeatGrid(sources: HeatSource[], width: number, height: numb
   return { values: blurLines(horizontal, kernel, rows, columns, columns, 1), columns, rows, cell };
 }
 
+/** Both grids must have the same number of columns and rows. */
+export function blendHeatGrids(from: HeatGrid, to: HeatGrid, progress: number): HeatGrid {
+  const values = new Float32Array(to.values.length);
+  for (let index = 0; index < values.length; index += 1) {
+    values[index] = from.values[index] + (to.values[index] - from.values[index]) * progress;
+  }
+  return { ...to, values };
+}
+
 /** Paints one pixel per cell. The browser smooths it when the canvas is stretched. */
 export function paintHeatGrid(canvas: HTMLCanvasElement, grid: HeatGrid) {
   const context = canvas.getContext("2d");

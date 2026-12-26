@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { MouseEvent } from "react";
 
 import { MARKET_HEATMAP_GROUPS } from "@/lib/marketHeatmap";
-import { buildHeatGrid, HEAT_SCALE_GRADIENT, heatColor, heatForChange, paintHeatGrid, type HeatGrid } from "@/lib/heatField";
+import { blendHeatGrids, buildHeatGrid, HEAT_SCALE_GRADIENT, heatColor, heatForChange, paintHeatGrid, type HeatGrid } from "@/lib/heatField";
 import { cn } from "@/lib/utils";
 import { formatPercent } from "@/lib/format";
 import { DesktopStockDetail } from "@/components/DesktopStockDetail";
@@ -60,8 +60,13 @@ function makeTreemap(items: HeatmapStock[], bounds: Rectangle): Map<string, Rect
   return output;
 }
 
-const FRAME_MS = 90;
-const MORPH_MS = 900;
+const MORPH_MS = 1400;
+// Building a grid is the slow part, so the drift builds one per step and
+// blends toward it on every frame in between.
+const DRIFT_STEP_MS = 600;
+const DRIFT_FRAME_MS = 32;
+const DRIFT_SPEED = 1 / 9000;
+const GROUP_CACHE_MS = 60_000;
 // Dark text reads on every color of the gradient; white disappears on the yellow.
 const HEAT_INK = "#0b0b0d";
 
@@ -73,6 +78,7 @@ function HeatCanvas({ stocks, rectangles, width, height }: {
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const shownRef = useRef<HeatGrid | null>(null);
+  const phaseRef = useRef(3);
 
   useEffect(() => {
     const canvas = ref.current;
@@ -85,35 +91,73 @@ function HeatCanvas({ stocks, rectangles, width, height }: {
 
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const previous = shownRef.current;
-    const start = performance.now();
-    let lastPaint = -Infinity;
-    let frame = 0;
-
-    const paint = (now: number) => {
-      const grid = buildHeatGrid(sources, width, height, 3 + now / 9000);
-      // Changing group warms or cools the old image into the new one.
-      const progress = Math.min(1, (now - start) / MORPH_MS);
-      if (!still && previous && progress < 1 && previous.values.length === grid.values.length) {
-        const eased = progress * progress * (3 - 2 * progress);
-        grid.values.forEach((value, index) => { grid.values[index] = previous.values[index] * (1 - eased) + value * eased; });
-      }
+    let target = buildHeatGrid(sources, width, height, phaseRef.current);
+    const show = (grid: HeatGrid) => {
       shownRef.current = grid;
       paintHeatGrid(canvas, grid);
     };
+    if (still) { show(target); return; }
 
-    if (still) { paint(start); return; }
+    // Changing group melts the image on screen into the new one. A resized or
+    // first image has nothing to melt from, so it starts by drifting.
+    let morphing = !!previous && previous.columns === target.columns && previous.rows === target.rows;
+    let from = morphing && previous ? previous : target;
+    let start = performance.now();
+    let lastPaint = -Infinity;
+    let frame = 0;
+    if (!morphing) show(target);
+
     const loop = (now: number) => {
-      if (now - lastPaint >= FRAME_MS) {
-        lastPaint = now;
-        paint(Math.max(now, start));
-      }
       frame = requestAnimationFrame(loop);
+      if (!morphing && now - lastPaint < DRIFT_FRAME_MS) return;
+      lastPaint = now;
+      const progress = Math.max(0, Math.min(1, (now - start) / (morphing ? MORPH_MS : DRIFT_STEP_MS)));
+      show(blendHeatGrids(from, target, morphing ? (1 - Math.cos(Math.PI * progress)) / 2 : progress));
+      if (progress < 1) return;
+      morphing = false;
+      from = target;
+      phaseRef.current += DRIFT_STEP_MS * DRIFT_SPEED;
+      target = buildHeatGrid(sources, width, height, phaseRef.current);
+      start = now;
     };
     frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
   }, [height, rectangles, stocks, width]);
 
   return <canvas ref={ref} className="absolute inset-0 h-full w-full" aria-hidden="true" />;
+}
+
+function StockLabels({ stocks, rectangles, large, leaving = false, onOpen }: {
+  stocks: HeatmapStock[];
+  rectangles: Map<string, Rectangle>;
+  large: boolean;
+  leaving?: boolean;
+  onOpen: (event: MouseEvent, symbol: string) => void;
+}) {
+  return (
+    <div className={cn("absolute inset-0", leaving ? "market-heat-leave pointer-events-none" : "market-heat-enter")} aria-hidden={leaving || undefined} inert={leaving}>
+      {stocks.map((stock) => {
+        const rect = rectangles.get(stock.symbol);
+        if (!rect) return null;
+        const fontSize = large
+          ? Math.max(18, Math.min(54, rect.width / 6, rect.height / 5))
+          : Math.max(12, Math.min(30, rect.width / 4.6, rect.height / 3.6));
+        return (
+          <Link
+            key={stock.symbol}
+            href={`/stock/${encodeURIComponent(stock.symbol)}`}
+            onClick={(event) => onOpen(event, stock.symbol)}
+            className="market-heat-stock absolute flex flex-col items-center justify-center text-center font-semibold leading-[1.12] tracking-tight"
+            style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, color: HEAT_INK, fontSize }}
+            aria-label={`${stock.name} (${stock.symbol}), ${formatPercent(stock.changePercent)}`}
+          >
+            <span>{stock.symbol}</span>
+            <span className="font-medium tabular-nums tracking-normal" style={{ fontSize: Math.max(rect.width < 64 ? 11 : 14, fontSize * 0.56) }}>{formatPercent(stock.changePercent)}</span>
+          </Link>
+        );
+      })}
+    </div>
+  );
 }
 
 function temperatureWord(change: number) {
@@ -136,9 +180,11 @@ function HeatScale({ className }: { className?: string }) {
 
 export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boolean }) {
   const [activeGroup, setActiveGroup] = useState(MARKET_HEATMAP_GROUPS[0].id);
-  const [stocks, setStocks] = useState<HeatmapStock[]>([]);
+  // The group on screen and the one it replaced, whose names fade out.
+  const [view, setView] = useState<{ id: number; stocks: HeatmapStock[]; leaving: HeatmapStock[] }>({ id: 0, stocks: [], leaving: [] });
+  const { stocks, leaving: leavingStocks } = view;
+  const groupCacheRef = useRef(new Map<string, { stocks: HeatmapStock[]; at: number }>());
   const [loading, setLoading] = useState(true);
-  const [tilesVisible, setTilesVisible] = useState(false);
   const [sectorChanges, setSectorChanges] = useState<Record<string, number | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
@@ -162,26 +208,32 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
 
   useEffect(() => {
     const controller = new AbortController();
-    let revealTimer: number | undefined;
-    setLoading(true);
-    setTilesVisible(false);
+    const show = (next: HeatmapStock[]) => {
+      setView((current) => ({ id: current.id + 1, stocks: next, leaving: current.stocks }));
+      setLoading(false);
+    };
     setError(null);
+    const cached = groupCacheRef.current.get(activeGroup);
+    if (cached && Date.now() - cached.at < GROUP_CACHE_MS) {
+      show(cached.stocks);
+      return;
+    }
+    // The old group stays on screen until the new one is ready to blend in.
+    setLoading(true);
     fetch(`/api/market-heatmap?group=${encodeURIComponent(activeGroup)}`, { signal: controller.signal })
       .then(async (response) => {
         const payload = await response.json() as { stocks?: HeatmapStock[]; error?: string };
         if (!response.ok) throw new Error(payload.error ?? "Unable to load heatmap.");
-        setStocks(payload.stocks ?? []);
-        setLoading(false);
-        revealTimer = window.setTimeout(() => setTilesVisible(true), 180);
+        const next = payload.stocks ?? [];
+        if (next.length) groupCacheRef.current.set(activeGroup, { stocks: next, at: Date.now() });
+        show(next);
       })
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "Unable to load heatmap.");
-      })
-      .finally(() => { if (!controller.signal.aborted && !revealTimer) setLoading(false); });
-    return () => {
-      controller.abort();
-      if (revealTimer) window.clearTimeout(revealTimer);
-    };
+        if (controller.signal.aborted) return;
+        setError(reason instanceof Error ? reason.message : "Unable to load heatmap.");
+        setLoading(false);
+      });
+    return () => controller.abort();
   }, [activeGroup]);
 
   useEffect(() => {
@@ -205,6 +257,8 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
 
   useEffect(() => {
     if (!selectedSymbol) return;
+    // Otherwise the old names would flash again when the heatmap comes back.
+    setView((current) => ({ ...current, leaving: [] }));
     const symbol = selectedSymbol;
     const controller = new AbortController();
     async function loadDetail() {
@@ -228,6 +282,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
 
   const selected = MARKET_HEATMAP_GROUPS.find((group) => group.id === activeGroup) ?? MARKET_HEATMAP_GROUPS[0];
   const rectangles = useMemo(() => makeTreemap(stocks, { x: 0, y: 0, width: size.width, height: size.height }), [size, stocks]);
+  const leavingRectangles = useMemo(() => makeTreemap(leavingStocks, { x: 0, y: 0, width: size.width, height: size.height }), [leavingStocks, size]);
   const selectedChange = sectorChanges[selected.id] ?? null;
 
   function openStock(event: MouseEvent, symbol: string) {
@@ -238,7 +293,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
 
   // Links take their color inline: the global `a` rule overrides text classes.
   const heading = (
-    <>
+    <div key={selected.id} className="market-heat-title">
       <h1 id="market-heatmap-title" className={cn("truncate text-4xl font-bold", desktopLayout ? "text-[#0b0b0d]" : "text-text-primary")}>{selected.label}</h1>
       <div className={cn("mt-1 flex items-center gap-x-5", !desktopLayout && "justify-between")}>
         <Link
@@ -252,7 +307,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
         </Link>
         <HeatScale className={cn("shrink-0", desktopLayout ? "text-[#0b0b0d]" : "text-text-muted")} />
       </div>
-    </>
+    </div>
   );
 
   return (
@@ -278,26 +333,8 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
         <div ref={areaRef} className="relative min-h-0 flex-1 overflow-hidden" role="tabpanel" aria-live="polite" aria-busy={loading}>
           {!stocks.length && !error && <div className="market-heat-loading absolute inset-0" style={{ background: HEAT_SCALE_GRADIENT }} />}
           {!!stocks.length && !error && <HeatCanvas stocks={stocks} rectangles={rectangles} width={size.width} height={size.height} />}
-          {!error && stocks.map((stock) => {
-            const rect = rectangles.get(stock.symbol);
-            if (!rect) return null;
-            const fontSize = desktopLayout
-              ? Math.max(18, Math.min(54, rect.width / 6, rect.height / 5))
-              : Math.max(12, Math.min(30, rect.width / 4.6, rect.height / 3.6));
-            return (
-              <Link
-                key={stock.symbol}
-                href={`/stock/${encodeURIComponent(stock.symbol)}`}
-                onClick={(event) => openStock(event, stock.symbol)}
-                className="market-heat-stock absolute flex flex-col items-center justify-center text-center font-semibold leading-[1.12] tracking-tight transition-opacity duration-200"
-                style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height, color: HEAT_INK, fontSize, opacity: tilesVisible ? 1 : 0 }}
-                aria-label={`${stock.name} (${stock.symbol}), ${formatPercent(stock.changePercent)}`}
-              >
-                <span>{stock.symbol}</span>
-                <span className="font-medium tabular-nums tracking-normal" style={{ fontSize: Math.max(rect.width < 64 ? 11 : 14, fontSize * 0.56) }}>{formatPercent(stock.changePercent)}</span>
-              </Link>
-            );
-          })}
+          {!error && !!leavingStocks.length && <StockLabels key={`leaving-${view.id}`} stocks={leavingStocks} rectangles={leavingRectangles} large={desktopLayout} leaving onOpen={openStock} />}
+          {!error && !!stocks.length && <StockLabels key={view.id} stocks={stocks} rectangles={rectangles} large={desktopLayout} onOpen={openStock} />}
           {desktopLayout && (
             <div className="pointer-events-none absolute left-6 top-5">
               {heading}
@@ -318,7 +355,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
               role="tab"
               aria-selected={isActive}
               onClick={(event) => { setSelectedSymbol(null); setDetail(null); setDetailError(null); setActiveGroup(group.id); event.currentTarget.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }); }}
-              className={cn("relative flex-auto whitespace-nowrap px-3 pb-2.5 pt-4 text-left text-sm font-semibold lg:px-2 lg:text-[13px] leading-tight transition-colors", isActive ? "bg-accent text-on-accent" : "text-text-primary hover:bg-panel-muted")}
+              className={cn("relative flex-auto whitespace-nowrap px-3 pb-2.5 pt-4 text-left text-sm font-semibold lg:px-2 lg:text-[13px] leading-tight transition-colors duration-500", isActive ? "bg-accent text-on-accent" : "text-text-primary hover:bg-panel-muted")}
             >
               <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1.5" style={{ background: change === null ? "var(--color-border-subtle)" : heatColor(heatForChange(change)) }} />
               {group.label}
@@ -327,7 +364,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
           );
         })}
       </div>
-      <style>{`.market-heat-stock > span { transition: transform 200ms ease; } @media (hover: hover) { .market-heat-stock:hover > span { transform: scale(1.06); } } .market-heat-stock:focus-visible { outline: 2px solid #0b0b0d; outline-offset: -6px; border-radius: 1rem; } @keyframes market-heat-loading { 50% { opacity: .55; } } .market-heat-loading { filter: blur(40px); transform: scale(1.2); animation: market-heat-loading 1.8s ease-in-out infinite; } @media (prefers-reduced-motion: reduce) { .market-heat-stock, .market-heat-stock > span { transition: none; } .market-heat-loading { animation: none; } }`}</style>
+      <style>{`@keyframes market-heat-fade { from { opacity: 0; } } .market-heat-enter { animation: market-heat-fade 800ms ease-in-out 350ms backwards; } .market-heat-leave { animation: market-heat-fade 550ms ease-in-out reverse forwards; } .market-heat-title { animation: market-heat-fade 600ms ease-out; } .market-heat-stock > span { transition: transform 200ms ease; } @media (hover: hover) { .market-heat-stock:hover > span { transform: scale(1.06); } } .market-heat-stock:focus-visible { outline: 2px solid #0b0b0d; outline-offset: -6px; border-radius: 1rem; } @keyframes market-heat-loading { 50% { opacity: .55; } } .market-heat-loading { filter: blur(40px); transform: scale(1.2); animation: market-heat-loading 1.8s ease-in-out infinite; } @media (prefers-reduced-motion: reduce) { .market-heat-stock > span { transition: none; } .market-heat-enter, .market-heat-title { animation: none; } .market-heat-leave { display: none; } .market-heat-loading { animation: none; } }`}</style>
     </section>
   );
 }
