@@ -130,10 +130,11 @@ function Earnings({ earnings, calendarButton, hideLabel = false }: { earnings: E
     <div>
       {!hideLabel && (
         <div className="flex items-start justify-between gap-3">
-          <SubLabel>Earnings</SubLabel>
+          <SubLabel>{next ? "Next report" : "Earnings"}</SubLabel>
           {calendarButton && <div className="-mt-1">{calendarButton}</div>}
         </div>
       )}
+      {hideLabel && next && <SubLabel>Next report</SubLabel>}
       {next && (
         <button type="button" onClick={() => openQuarter(next.date)} className="glow-card flex w-full items-center gap-3 px-5 py-3.5 text-left">
           <OptionalSvgIcon name="calendar" className="h-6 w-6 shrink-0 text-accent" />

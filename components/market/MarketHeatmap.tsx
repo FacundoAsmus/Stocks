@@ -8,6 +8,7 @@ import { MARKET_HEATMAP_GROUPS } from "@/lib/marketHeatmap";
 import { blendHeatGrids, buildHeatGrid, HEAT_SCALE_GRADIENT, heatColor, heatForChange, paintHeatGrid, type HeatGrid } from "@/lib/heatField";
 import { cn } from "@/lib/utils";
 import { formatPercent } from "@/lib/format";
+import { StockAIChat } from "@/components/mobile/StockAIChat";
 import { DesktopStockDetail } from "@/components/DesktopStockDetail";
 import { ErrorState } from "@/components/ErrorState";
 import type { getStockDetail } from "@/lib/finnhub";
@@ -326,7 +327,9 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
         <div ref={detailColumnRef} className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto">
           {detailLoading ? <div className="flex h-full items-center justify-center text-sm text-text-muted">Loading {selectedSymbol}…</div>
             : detailError ? <div className="p-8"><ErrorState title={`Unable to load ${selectedSymbol}`} message={detailError} /></div>
-            : detail ? <div className="px-6 py-8"><DesktopStockDetail stock={detail.stock} currentPrice={detail.currentPrice} sentiment={detail.sentiment} metrics={detail.metrics} chartHeightClassName="h-[384px]" earningsCalendarContainerRef={detailColumnRef} hideCursorDateTooltip /></div>
+            : detail ? <div className="px-6 py-8"><DesktopStockDetail stock={detail.stock} currentPrice={detail.currentPrice} sentiment={detail.sentiment} metrics={detail.metrics} chartHeightClassName="h-[384px]" earningsCalendarContainerRef={detailColumnRef} hideCursorDateTooltip />
+              {/* No pill here; it opens from "Ask Warrent" in the metric bubbles. */}
+              <StockAIChat stock={detail.stock} currentPrice={detail.currentPrice} sentiment={detail.sentiment} metrics={detail.metrics} hideTrigger /></div>
             : null}
         </div>
       ) : (
