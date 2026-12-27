@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { RefObject } from "react";
-import { createPortal } from "react-dom";
+import { Bubble } from "@/components/Bubble";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { OPEN_EARNINGS_QUARTER_EVENT, todayStr } from "@/lib/earnings";
@@ -132,13 +132,11 @@ function QuarterMetricChart({
 function DesktopQuarterDetail({
   event,
   earnings,
-  onBack,
-  closing = false
+  onBack
 }: {
   event: EarningsEvent;
   earnings: EarningsEvent[];
   onBack: () => void;
-  closing?: boolean;
 }) {
   const dateLabel = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric" })
     .format(new Date(`${event.date}T00:00:00`));
@@ -147,7 +145,7 @@ function DesktopQuarterDetail({
   const chartEvents = sorted.slice(Math.max(0, selectedIndex - 4), selectedIndex + 5);
 
   return (
-    <div className="earnings-detail-glass smoked-glass-surface smoked-glass-calendar w-full overflow-y-auto rounded-3xl p-5 shadow-2xl" style={{ maxWidth: "min(680px, calc(100vw - 2rem))", maxHeight: "calc(100vh - 2rem)", animation: closing ? "desktopCalendarSink 0.24s cubic-bezier(0.22,1,0.36,1) forwards" : "desktopCalendarRise 0.24s cubic-bezier(0.22,1,0.36,1) both" }} onClick={(click) => click.stopPropagation()}>
+    <>
       <div className="mb-5 flex items-start justify-between gap-3">
         <div>
           <h2 className="mt-2 text-3xl font-semibold tracking-normal text-text-primary">Q{event.quarter} {event.year}</h2>
@@ -159,7 +157,7 @@ function DesktopQuarterDetail({
         <QuarterMetricChart title="Revenue" metric="revenue" events={chartEvents} selectedDate={event.date} />
         <QuarterMetricChart title="EPS" metric="eps" events={chartEvents} selectedDate={event.date} />
       </div>
-    </div>
+    </>
   );
 }
 
@@ -245,9 +243,7 @@ export function DesktopEarningsCalendar({
   containerRef?: RefObject<HTMLElement | null>;
 }) {
   const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
   const [selected, setSelected] = useState<EarningsEvent | null>(null);
-  const [quarterClosing, setQuarterClosing] = useState(false);
   const today = todayStr();
   const [year, setYear] = useState(() => new Date().getFullYear());
 
@@ -256,18 +252,11 @@ export function DesktopEarningsCalendar({
     function onOpenQuarter(e: Event) {
       const date = (e as CustomEvent<{ date?: string }>).detail?.date;
       const match = earnings.find((event) => event.date === date);
-      if (match) { setQuarterClosing(false); setSelected(match); }
+      if (match) setSelected(match);
     }
     window.addEventListener(OPEN_EARNINGS_QUARTER_EVENT, onOpenQuarter);
     return () => window.removeEventListener(OPEN_EARNINGS_QUARTER_EVENT, onOpenQuarter);
   }, [earnings]);
-
-  useLayoutEffect(() => {
-    if (!open && !selected) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, [open, selected]);
 
   // Year-back navigation limit: you can only ever go one year behind the
   // real current year (never two+), and even that one year back is only
@@ -298,57 +287,20 @@ export function DesktopEarningsCalendar({
 
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => new Date(year, i, 1)), [year]);
 
-  const portalTarget = typeof document !== "undefined" ? document.body : null;
-
-  function closeCalendar() {
-    if (closing) return;
-    setClosing(true);
-    window.setTimeout(() => {
-      setOpen(false);
-      setClosing(false);
-    }, 240);
-  }
-
-  function closeQuarter() {
-    if (quarterClosing) return;
-    setQuarterClosing(true);
-    window.setTimeout(() => { setSelected(null); setQuarterClosing(false); }, 240);
-  }
-
   function changeYear(nextYear: number) { setYear(nextYear); }
 
   return (
     <>
       <button
         type="button"
-        onClick={() => { setClosing(false); setOpen(true); }}
+        onClick={() => setOpen(true)}
         aria-label="Earnings calendar"
         className="flex h-7 w-7 items-center justify-center text-accent transition-transform duration-200 hover:-translate-y-1 hover:scale-110 active:translate-y-0 active:scale-100"
       >
         <OptionalSvgIcon name="calendar" className="h-[18px] w-[18px]" />
       </button>
 
-      {open && portalTarget && createPortal(
-        <div
-          className="smoked-glass-backdrop fixed inset-0 z-[9999] flex items-center justify-center p-6"
-          // Match the AI chat backdrop: blur the underlying panel without
-          // laying a dark tint over it, so light mode stays bright.
-          style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }}
-          onClick={(e) => { if (e.target === e.currentTarget) closeCalendar(); }}
-        >
-          <div
-            className="earnings-detail-glass smoked-glass-surface smoked-glass-calendar flex w-full flex-col overflow-hidden rounded-3xl border border-white/15 shadow-2xl"
-            style={{
-              maxWidth: "min(880px, 100%)",
-              maxHeight: "100%",
-              animation: closing
-                ? "desktopCalendarSink 0.24s cubic-bezier(0.22,1,0.36,1) forwards"
-                : "desktopCalendarRise 0.24s cubic-bezier(0.22,1,0.36,1) both",
-              backdropFilter: "blur(24px) saturate(180%)",
-              WebkitBackdropFilter: "blur(24px) saturate(180%)",
-              boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)"
-            }}
-          >
+      <Bubble open={open} onClose={() => setOpen(false)} label="Earnings calendar" className="earnings-detail-glass smoked-glass-calendar flex flex-col overflow-hidden" style={{ maxWidth: "min(880px, 100%)", maxHeight: "100%" }}>
             <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-4">
               <div className="flex items-center gap-2">
                 <h2 className="mt-2 inline-flex items-center gap-2 text-3xl font-semibold tracking-normal text-text-primary"><OptionalSvgIcon name="calendar" className="h-6 w-6" />Earnings Calendar</h2>
@@ -373,7 +325,7 @@ export function DesktopEarningsCalendar({
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
-                <GlossyIconButton aria-label="Close earnings calendar" onClick={closeCalendar} className="ml-1"><GlossyCloseIcon /></GlossyIconButton>
+                <GlossyIconButton aria-label="Close earnings calendar" onClick={() => setOpen(false)} className="ml-1"><GlossyCloseIcon /></GlossyIconButton>
               </div>
             </div>
 
@@ -383,36 +335,18 @@ export function DesktopEarningsCalendar({
                   key={monthDate.getMonth()}
                   monthDate={monthDate}
                   eventsByDate={eventsByDate}
-                  onSelect={(event) => { setQuarterClosing(false); setSelected(event); }}
+                  onSelect={setSelected}
                   today={today}
                 />
               ))}
             </div>
-          </div>
-        </div>,
-        portalTarget
-      )}
+      </Bubble>
 
-      {selected && portalTarget && createPortal(
-        <div
-          className="smoked-glass-backdrop fixed inset-0 z-[10000] flex items-center justify-center p-4"
-          style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }}
-          onClick={(e) => { if (e.target === e.currentTarget) closeQuarter(); }}
-        >
-          <DesktopQuarterDetail event={selected} earnings={earnings} closing={quarterClosing} onBack={closeQuarter} />
-        </div>,
-        portalTarget
-      )}
+      <Bubble open={selected !== null} onClose={() => setSelected(null)} label="Quarter details" zIndex={10000} className="earnings-detail-glass smoked-glass-calendar overflow-y-auto p-5" style={{ maxWidth: "min(680px, calc(100vw - 2rem))", maxHeight: "calc(100vh - 2rem)" }}>
+        {selected && <DesktopQuarterDetail event={selected} earnings={earnings} onBack={() => setSelected(null)} />}
+      </Bubble>
 
       <style>{`
-        @keyframes desktopCalendarRise {
-          from { transform: scale(0.94); opacity: 0; }
-          to   { transform: scale(1);    opacity: 1; }
-        }
-        @keyframes desktopCalendarSink {
-          from { transform: scale(1);    opacity: 1; }
-          to   { transform: scale(0.94); opacity: 0; }
-        }
         .earnings-detail-glass {
           background: linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54));
           border: 1px solid rgb(var(--white-rgb) / 0.15);

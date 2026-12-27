@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { SECTOR_ETFS } from "@/lib/etfs";
 import { StockLogo } from "@/components/StockLogo";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
+import { Bubble } from "@/components/Bubble";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 
 // ─── Theme management ─────────────────────────────────────────────────────
@@ -71,7 +72,15 @@ export function AppearanceControls({ className = "", variant = "settings" }: { c
 }
 
 // ─── Settings panel ───────────────────────────────────────────────────────
-export function MobileSettingsPanel({ closing, onClose, origin }: { closing: boolean; onClose: () => void; origin: { x: number; y: number } }) {
+export function MobileSettingsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Bubble open={open} onClose={onClose} label="Settings" overlayClassName="lg:hidden" className="smoked-glass-calendar flex max-w-lg flex-col" style={{ height: "min(88dvh, 880px)" }}>
+      <MobileSettingsContent onClose={onClose} />
+    </Bubble>
+  );
+}
+
+function MobileSettingsContent({ onClose }: { onClose: () => void }) {
   const [proMode, setProMode] = useState(() =>
     typeof window !== "undefined" ? localStorage.getItem("pro-mode") === "1" : false
   );
@@ -124,28 +133,8 @@ export function MobileSettingsPanel({ closing, onClose, origin }: { closing: boo
   }
 
 
-  const viewportHeight = typeof window !== "undefined" ? window.innerHeight : 0;
-  const transformOrigin = `${origin.x}px ${origin.y - viewportHeight * 0.06}px`;
-
   return (
-    <div
-      className="smoked-glass-backdrop fixed inset-0 z-[9999] flex items-center justify-center p-4 lg:hidden"
-      style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }}
-    >
-      <div
-        className="earnings-detail-glass smoked-glass-surface smoked-glass-calendar flex w-full max-w-lg flex-col rounded-3xl border border-white/15"
-        style={{
-          height: "min(88dvh, 880px)",
-          transformOrigin,
-          background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))",
-          backdropFilter: "blur(24px) saturate(180%)",
-          WebkitBackdropFilter: "blur(24px) saturate(180%)",
-          boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)",
-          animation: closing
-            ? "mobileSettingsSink 0.3s cubic-bezier(0.4,0,1,1) forwards"
-            : "mobileSettingsRise 0.32s cubic-bezier(0.22,1,0.36,1) both",
-        }}
-      >
+    <>
         <div className="flex shrink-0 items-center justify-between px-4 pt-4 pb-3">
           <h2 className="mt-2 text-3xl font-semibold tracking-normal text-text-primary">Settings</h2>
           <GlossyIconButton aria-label="Close settings" onClick={onClose}><GlossyCloseIcon /></GlossyIconButton>
@@ -183,18 +172,7 @@ export function MobileSettingsPanel({ closing, onClose, origin }: { closing: boo
           </div>
         </section>
       </div>
-      </div>
-      <style>{`
-        @keyframes mobileSettingsRise {
-          from { transform: scale(0.08); opacity: 0; }
-          to { transform: scale(1); opacity: 1; }
-        }
-        @keyframes mobileSettingsSink {
-          from { transform: scale(1); opacity: 1; }
-          to { transform: scale(0.08); opacity: 0; }
-        }
-      `}</style>
-    </div>
+    </>
   );
 }
 

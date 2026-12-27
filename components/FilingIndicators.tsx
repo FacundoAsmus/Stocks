@@ -87,18 +87,17 @@ function DebtEquityRange({ indicators, debtEquityRatio, symbol, name, sideBySide
         </span>
         {reading}
       </button>
-      {explained && (
-        <MetricBubble
-          label={label}
-          onClose={() => setExplained(false)}
-          onAsk={() => {
-            setExplained(false);
-            askWarrentAboutMetric({ label, value, symbol, name });
-          }}
-        >
-          {reading}
-        </MetricBubble>
-      )}
+      <MetricBubble
+        open={explained}
+        label={label}
+        onClose={() => setExplained(false)}
+        onAsk={() => {
+          setExplained(false);
+          askWarrentAboutMetric({ label, value, symbol, name });
+        }}
+      >
+        {reading}
+      </MetricBubble>
     </div>
   );
 }
@@ -231,8 +230,9 @@ function AnnualIndicatorChart({
           </div>
         </div>
       </div>
-      {explained && (
+      {!inBubble && (
         <MetricBubble
+          open={explained}
           label={title}
           onClose={() => setExplained(false)}
           onAsk={() => {

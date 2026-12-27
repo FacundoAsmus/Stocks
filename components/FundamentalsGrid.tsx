@@ -277,22 +277,26 @@ export function FundamentalsGrid({
           <FiftyTwoWeekRange low52={low52} high52={high52} currentPrice={currentPrice} />
         </div>
       )}
-      {selectedIndicator && (
-        <MetricBubble
-          label={selectedIndicator.label}
-          onClose={() => setSelectedIndicator(null)}
-          onAsk={() => {
-            setSelectedIndicator(null);
-            askWarrentAboutMetric({ label: selectedIndicator.label, value: selectedIndicator.value, symbol: stockSymbol, name: stockName });
-          }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <WheelPrice value={selectedIndicator.value} size="xs" compact scale={2} colorClass="text-text-primary" />
-            {!hasRangeBar(selectedIndicator) && renderNotePill(selectedIndicator)}
-          </div>
-          {hasRangeBar(selectedIndicator) && <div className="mt-3">{renderRangeBar(selectedIndicator)}</div>}
-        </MetricBubble>
-      )}
+      <MetricBubble
+        open={selectedIndicator !== null}
+        label={selectedIndicator?.label ?? ""}
+        onClose={() => setSelectedIndicator(null)}
+        onAsk={() => {
+          if (!selectedIndicator) return;
+          setSelectedIndicator(null);
+          askWarrentAboutMetric({ label: selectedIndicator.label, value: selectedIndicator.value, symbol: stockSymbol, name: stockName });
+        }}
+      >
+        {selectedIndicator && (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <WheelPrice value={selectedIndicator.value} size="xs" compact scale={2} colorClass="text-text-primary" />
+              {!hasRangeBar(selectedIndicator) && renderNotePill(selectedIndicator)}
+            </div>
+            {hasRangeBar(selectedIndicator) && <div className="mt-3">{renderRangeBar(selectedIndicator)}</div>}
+          </>
+        )}
+      </MetricBubble>
     </section>
   );
 }

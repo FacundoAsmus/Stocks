@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { Bubble } from "@/components/Bubble";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 import { AppearanceControls } from "@/components/MobileNav";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
@@ -166,12 +167,12 @@ export default function ProfilePage() {
         <AppearanceControls variant="profile" className="mt-10 max-w-3xl lg:hidden" />
       </div>
 
-      {questionIndex !== null && (
-        <div className="smoked-glass-backdrop ai-chat-backdrop fixed inset-0 z-[1300] flex items-center justify-center px-4 py-6" style={{ background: "transparent", backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)" }} onMouseDown={(event) => { if (event.target === event.currentTarget) setQuestionIndex(null); }}>
-          <section role="dialog" aria-modal="true" aria-labelledby="investor-question-title" className="investor-profile-outline desktop-alert-glass smoked-glass-surface relative w-full max-w-xl overflow-hidden rounded-3xl border border-transparent p-5 shadow-2xl lg:p-7" style={{ background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" }}>
+      <Bubble open={questionIndex !== null} onClose={() => setQuestionIndex(null)} label="Investor style question" zIndex={1300} className="investor-profile-outline desktop-alert-glass max-w-xl overflow-hidden p-5 lg:p-7">
+        {questionIndex !== null && (
+          <>
             <div className="relative z-[1]">
             <div className="mb-5 flex items-start justify-between gap-4">
-              <h2 id="investor-question-title" className="text-2xl font-semibold text-text-primary">Question {questionIndex + 1} of {QUESTIONS.length}</h2>
+              <h2 className="text-2xl font-semibold text-text-primary">Question {questionIndex + 1} of {QUESTIONS.length}</h2>
               <span className="relative inline-flex h-9 w-9 items-center justify-center rounded-full">
                 <GlossyIconButton aria-label="Close investor style test" onClick={() => setQuestionIndex(null)} size={36}><GlossyCloseIcon /></GlossyIconButton>
                 <span aria-hidden="true" className="watchlist-lower-outline" />
@@ -191,9 +192,9 @@ export default function ProfilePage() {
             </div>
             </div>
             <span aria-hidden="true" className="watchlist-lower-outline" />
-          </section>
-        </div>
-      )}
+          </>
+        )}
+      </Bubble>
     </main>
   );
 }

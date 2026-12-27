@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import type { ReactNode } from "react";
 
+import { Bubble } from "@/components/Bubble";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 
@@ -34,54 +34,36 @@ export function askWarrentAboutMetric({ label, value, symbol, name }: { label: s
 }
 
 /** Explanation bubble for a metric: description, its value or graph, and Ask Warrent. */
-export function MetricBubble({ label, onClose, onAsk, children }: {
+export function MetricBubble({ open, label, onClose, onAsk, children }: {
+  open: boolean;
   label: string;
   onClose: () => void;
   onAsk: () => void;
   /** The metric's value or graph, shown under the description. */
   children: ReactNode;
 }) {
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, []);
-
-  return createPortal(
-    <div
-      className="smoked-glass-backdrop fixed inset-0 z-[9999] flex items-center justify-center p-4"
-      style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }}
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={label}
-        className="indicator-detail-panel smoked-glass-surface max-h-full w-full max-w-sm overflow-y-auto rounded-3xl border border-white/15 p-5 shadow-2xl"
-        style={{ background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" }}
-      >
-        <div className="mb-5 flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <OptionalSvgIcon name="info" className="h-6 w-6" colorClassName="text-text-primary" />
-            <h2 className="text-3xl font-semibold tracking-normal text-text-primary">{label}</h2>
-          </div>
-          <GlossyIconButton aria-label="Close indicator details" onClick={onClose}><GlossyCloseIcon /></GlossyIconButton>
+  return (
+    <Bubble open={open} onClose={onClose} label={label} className="max-h-full max-w-sm overflow-y-auto p-5">
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <OptionalSvgIcon name="info" className="h-6 w-6" colorClassName="text-text-primary" />
+          <h2 className="text-3xl font-semibold tracking-normal text-text-primary">{label}</h2>
         </div>
-        <p className="mb-5 text-sm leading-6 text-text-primary">{METRIC_DESCRIPTIONS[label] ?? `${label} is a financial measure used to understand the company's performance or valuation.`}</p>
-        <div className="mb-6">{children}</div>
-        {/* Same rim as the floating Ask Warrent pill, on the solid accent fill. */}
-        <button
-          type="button"
-          onClick={onAsk}
-          className="ai-aberration h-12 w-full cursor-pointer overflow-hidden rounded-full border border-white/15 bg-accent text-sm font-semibold text-on-accent"
-        >
-          <span className="inline-flex items-center justify-center gap-2 text-on-accent">
-            <OptionalSvgIcon name="ai" className="h-5 w-5" colorClassName="text-on-accent" />
-            Ask Warrent
-          </span>
-        </button>
+        <GlossyIconButton aria-label="Close indicator details" onClick={onClose}><GlossyCloseIcon /></GlossyIconButton>
       </div>
-    </div>,
-    document.body
+      <p className="mb-5 text-sm leading-6 text-text-primary">{METRIC_DESCRIPTIONS[label] ?? `${label} is a financial measure used to understand the company's performance or valuation.`}</p>
+      <div className="mb-6">{children}</div>
+      {/* Same rim as the floating Ask Warrent pill, on the solid accent fill. */}
+      <button
+        type="button"
+        onClick={onAsk}
+        className="ai-aberration h-12 w-full cursor-pointer overflow-hidden rounded-full border border-white/15 bg-accent text-sm font-semibold text-on-accent"
+      >
+        <span className="inline-flex items-center justify-center gap-2 text-on-accent">
+          <OptionalSvgIcon name="ai" className="h-5 w-5" colorClassName="text-on-accent" />
+          Ask Warrent
+        </span>
+      </button>
+    </Bubble>
   );
 }
