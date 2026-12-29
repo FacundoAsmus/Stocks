@@ -130,10 +130,11 @@ function Earnings({ earnings, calendarButton, hideLabel = false }: { earnings: E
     <div>
       {!hideLabel && (
         <div className="flex items-start justify-between gap-3">
-          <SubLabel>Earnings</SubLabel>
+          <SubLabel>{next ? "Next report" : "Earnings"}</SubLabel>
           {calendarButton && <div className="-mt-1">{calendarButton}</div>}
         </div>
       )}
+      {hideLabel && next && <SubLabel>Next report</SubLabel>}
       {next && (
         <button type="button" onClick={() => openQuarter(next.date)} className="glow-card flex w-full items-center gap-3 px-5 py-3.5 text-left">
           <OptionalSvgIcon name="calendar" className="h-6 w-6 shrink-0 text-accent" />
@@ -224,7 +225,7 @@ export function WallStreetSection({
   );
 }
 
-/** PC: EPS per reported quarter as a line with area, plus the next estimate. */
+/** EPS per quarter against what analysts expected, plus the next estimate. */
 function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -251,10 +252,11 @@ function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
   const padX = 22;
   const top = 18;
   const bottom = 30;
-  const values = points.map((p) => p.value);
-  const min = Math.min(...values, 0);
-  const max = Math.max(...values);
-  const span = max - min || 1;
+  const values = points.flatMap((p) => p.event.epsEstimate === null ? [p.value] : [p.value, p.event.epsEstimate]);
+  // Zoom to the data instead of starting at $0, or a typical beat is only a pixel or two.
+  const spread = Math.max(...values) - Math.min(...values) || Math.abs(values[0]) || 1;
+  const min = Math.min(...values) - spread * 0.15;
+  const span = Math.max(...values) - min;
   const x = (i: number) => padX + (i * (width - padX * 2)) / Math.max(1, points.length - 1);
   const y = (v: number) => top + (1 - (v - min) / span) * (height - top - bottom);
 
@@ -263,24 +265,47 @@ function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
   const shown = points[shownIndex];
   const prev = shownIndex > 0 ? points[shownIndex - 1] : null;
   const change = prev && prev.value !== 0 ? ((shown.value - prev.value) / Math.abs(prev.value)) * 100 : null;
-  const lastChange = reported[actualCount - 1].epsActual! - reported[actualCount - 2].epsActual!;
-  const color = lastChange >= 0 ? "var(--color-positive)" : "var(--color-negative)";
+  const isBeat = (event: EarningsEvent) => event.epsEstimate === null || (event.epsActual ?? 0) >= event.epsEstimate;
+  const tone = (event: EarningsEvent) => isBeat(event) ? "var(--color-positive)" : "var(--color-negative)";
+  // The line takes the latest result's color; each dot keeps its own.
+  const color = tone(reported[actualCount - 1]);
+  const expectedLine = points
+    .map((p, i) => ({ x: x(i), estimate: p.event.epsEstimate }))
+    .filter((p) => p.estimate !== null)
+    .map((p, i) => `${i ? "L" : "M"}${p.x} ${y(p.estimate as number)}`).join(" ");
+  const shownEstimate = shown.estimate ? null : shown.event.epsEstimate;
+  const surprise = shownEstimate === null ? null : shown.value - shownEstimate;
+  const surprisePercent = surprise === null || !shownEstimate ? null : Math.abs(surprise / shownEstimate) * 100;
   const line = points.slice(0, actualCount).map((p, i) => `${i ? "L" : "M"}${x(i)} ${y(p.value)}`).join(" ");
   const area = `${line} L${x(actualCount - 1)} ${height - bottom} L${x(0)} ${height - bottom}Z`;
 
   return (
     <div>
       <p className="mb-3 text-sm font-semibold uppercase tracking-[0.18em] text-accent">EPS by quarter</p>
-      <div className="mb-3 flex items-baseline gap-2">
+      <div className="mb-1 flex items-baseline gap-2">
         {/* Same rolling digits as the other chart readouts; xs × 2 keeps the 24px semibold size. */}
         <WheelPrice value={formatCurrency(shown.value)} size="xs" compact scale={2} />
         <span className="text-sm text-text-muted">
           Q{shown.event.quarter} {shown.event.year}{shown.estimate ? " · estimate" : ""}
         </span>
         {change !== null && (
-          <span className={`text-sm font-semibold ${change >= 0 ? "text-positive" : "text-negative"}`}>{change >= 0 ? "+" : ""}{change.toFixed(1)}%</span>
+          <span className={`text-sm font-semibold ${change >= 0 ? "text-positive" : "text-negative"}`}>
+            {change >= 0 ? "+" : ""}{change.toFixed(1)}%
+            {prev && <span className="ml-1 font-normal text-text-muted">vs Q{prev.event.quarter}</span>}
+          </span>
         )}
       </div>
+      <p className="mb-3 min-h-5 text-sm text-text-muted">
+        {surprise !== null && (
+          <>
+            Expected {formatCurrency(shownEstimate)} ·{" "}
+            <span className={`font-semibold ${surprise >= 0 ? "text-positive" : "text-negative"}`}>
+              {surprise === 0 ? "Met" : `${surprise > 0 ? "Beat" : "Missed"} by ${formatCurrency(Math.abs(surprise))}`}
+              {surprise !== 0 && surprisePercent !== null ? ` (${surprisePercent.toFixed(1)}%)` : ""}
+            </span>
+          </>
+        )}
+      </p>
       <div ref={ref} className="relative w-full" style={{ height }} onMouseLeave={() => setHovered(null)}>
         {width > 0 && (
           <svg width={width} height={height} className="block" aria-label="EPS by quarter">
@@ -293,12 +318,14 @@ function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
             <line x1={0} x2={width} y1={height - bottom} y2={height - bottom} className="stroke-border-subtle" />
             <path d={area} fill="url(#eps-area)" />
             <path d={line} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" />
-            {next && (
-              <path d={`M${x(actualCount - 1)} ${y(points[actualCount - 1].value)} L${x(actualCount)} ${y(points[actualCount].value)}`} fill="none" stroke={color} strokeWidth={2} strokeDasharray="4 5" />
-            )}
+            {/* Expected: grey dashes, running on to the next report. */}
+            <path d={expectedLine} fill="none" className="stroke-text-muted" strokeWidth={1.75} strokeDasharray="4 5" strokeLinejoin="round" />
             {points.map((p, i) => (
               <g key={p.event.date}>
-                <circle cx={x(i)} cy={y(p.value)} r={i === shownIndex ? 5.5 : 3.5} fill={p.estimate || i !== shownIndex ? "var(--color-background)" : color} stroke={color} strokeWidth={2} />
+                {p.event.epsEstimate !== null && (
+                  <circle cx={x(i)} cy={y(p.event.epsEstimate)} r={p.estimate && i === shownIndex ? 5.5 : 3.5} fill="var(--color-background)" className="stroke-text-muted" strokeWidth={2} />
+                )}
+                {!p.estimate && <circle cx={x(i)} cy={y(p.value)} r={i === shownIndex ? 5.5 : 4} fill={tone(p.event)} />}
                 <text x={x(i)} y={height - 10} textAnchor="middle" className="fill-text-muted" fontSize="11" fontWeight="600">
                   Q{p.event.quarter} {String(p.event.year).slice(-2)}
                 </text>
@@ -309,11 +336,17 @@ function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
                   height={height}
                   fill="transparent"
                   onMouseEnter={() => setHovered(i)}
+                  onClick={() => setHovered(i)}
                 />
               </g>
             ))}
           </svg>
         )}
+      </div>
+      <div className="mt-2 flex gap-4 text-xs text-text-muted">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-positive" />Beat</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-negative" />Missed</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full border-[1.5px] border-text-muted" />Expected</span>
       </div>
     </div>
   );

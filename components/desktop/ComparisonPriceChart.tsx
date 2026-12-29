@@ -288,6 +288,8 @@ export function ComparisonPriceChart({
     const onVisibilityChange = () => { if (document.hidden) onTouchEnd(); };
     const onTouchStart = (event: TouchEvent) => {
       if (!event.touches[0]) return;
+      // A finger held still would otherwise start iOS text selection.
+      if (event.cancelable && !(event.target as Element).closest("button, a, input")) event.preventDefault();
       setIsTouching(true);
       updateFromTouch(event.touches[0]);
       document.addEventListener("touchmove", onTouchMove, { passive: true });
@@ -296,7 +298,7 @@ export function ComparisonPriceChart({
       document.addEventListener("visibilitychange", onVisibilityChange);
       window.addEventListener("blur", onTouchEnd);
     };
-    chart.addEventListener("touchstart", onTouchStart, { passive: true });
+    chart.addEventListener("touchstart", onTouchStart, { passive: false });
     return () => {
       chart.removeEventListener("touchstart", onTouchStart);
       document.removeEventListener("touchmove", onTouchMove);
@@ -355,7 +357,7 @@ export function ComparisonPriceChart({
       {!loading && latest && <p className="mb-3 text-sm text-text-muted">{tooltipLabel(latest.date, period)}</p>}
 
       <style>{`@keyframes comparison-chart-reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }`}</style>
-      <div ref={chartRevealRef} className={`relative w-full ${mobile ? "h-[260px]" : "h-[384px]"}`} style={mobile ? { touchAction: "none" } : undefined}>
+      <div ref={chartRevealRef} className={`chart-hold-area relative w-full ${mobile ? "h-[260px]" : "h-[384px]"}`} style={mobile ? { touchAction: "none" } : undefined}>
         {loading ? (
           <PriceHistoryLoadingAnimation />
         ) : rows.length ? (

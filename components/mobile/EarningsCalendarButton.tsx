@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
-import { createPortal } from "react-dom";
+import { Bubble } from "@/components/Bubble";
 
 import { formatCompact, formatCurrency } from "@/lib/format";
 import { WheelPrice } from "@/components/PriceChart";
@@ -75,17 +75,7 @@ export function EarningsDetailCard({
   const chartEvents = sorted.slice(Math.max(0, selectedIndex - 4), selectedIndex + 5);
 
   return (
-    <div
-      className="earnings-detail-glass smoked-glass-surface smoked-glass-calendar w-full rounded-3xl p-5 shadow-2xl"
-      style={{
-        maxWidth: "min(380px, calc(100vw - 2rem))",
-        animation: "detailFadeIn 0.18s ease both",
-        backdropFilter: "blur(24px) saturate(180%)",
-        WebkitBackdropFilter: "blur(24px) saturate(180%)",
-        boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)"
-      }}
-      onClick={e => e.stopPropagation()}
-    >
+    <>
       <div className="flex items-start justify-between gap-3 mb-5">
         <div>
           <h2 className="mt-2 text-3xl font-semibold tracking-normal text-text-primary">Q{event.quarter} {event.year}</h2>
@@ -98,7 +88,7 @@ export function EarningsDetailCard({
         <MobileQuarterMetricChart title="Revenue" metric="revenue" events={chartEvents} selectedDate={event.date} />
         <MobileQuarterMetricChart title="EPS" metric="eps" events={chartEvents} selectedDate={event.date} />
       </div>
-    </div>
+    </>
   );
 }
 
@@ -172,9 +162,7 @@ export function EarningsCalendarButton({
   containerRef?: RefObject<HTMLElement | null>;
 }) {
   const [open, setOpen]         = useState(false);
-  const [closing, setClosing]   = useState(false);
   const [selected, setSelected] = useState<EarningsEvent | null>(null);
-  const [origin, setOrigin]     = useState({ x: 0, y: 0 });
 
   // The Wall Street section's quarter tiles open a quarter directly.
   useEffect(() => {
@@ -192,24 +180,15 @@ export function EarningsCalendarButton({
 
   const today = todayStr();
 
-  // Lock the stock page's scroll while the calendar is open — only the
-  // calendar's own list should move.
-  useLayoutEffect(() => {
-    if (!open && !selected) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [open, selected]);
-
   // Center the current month in view the moment the calendar opens.
   useLayoutEffect(() => {
-    if (!open || closing) return;
+    if (!open) return;
     const container = scrollRef.current;
     const target = currentMonthRef.current;
     if (container && target) {
       container.scrollTop = target.offsetTop - (container.clientHeight / 2) + (target.clientHeight / 2);
     }
-  }, [open, closing]);
+  }, [open]);
 
   const eventsByDate = useMemo(() => {
     const m = new Map<string, EarningsEvent>();
@@ -240,61 +219,21 @@ export function EarningsCalendarButton({
     return { months: list, now };
   }, [earnings]);
 
-  function openCalendar(e: React.MouseEvent<HTMLButtonElement>) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    setOrigin({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-    setClosing(false);
-    setOpen(true);
-  }
-
-  function closeCalendar() {
-    setClosing(true);
-    setTimeout(() => { setOpen(false); setClosing(false); }, 300);
-  }
-
-  // Sheet is anchored to the bottom of its box at 88% tall — express the
-  // button's tap point as a transform-origin relative to the sheet's own
-  // box, so the open animation visibly grows out from the button. When
-  // constrained to a container, "its box" is that container; otherwise
-  // it's the viewport.
-  const boxHeight = typeof window !== "undefined" ? window.innerHeight : 0;
-  const sheetTop = boxHeight * 0.06;
-  const transformOrigin = `${origin.x}px ${origin.y - sheetTop}px`;
-  const portalTarget = typeof document !== "undefined" ? document.body : null;
-
   return (
     <>
       <button
         type="button"
-        onClick={openCalendar}
+        onClick={() => setOpen(true)}
         aria-label="Earnings calendar"
         className={`flex h-10 w-10 items-center justify-center rounded-full text-accent active:opacity-60 ${inPill ? "border-0 bg-transparent shadow-none" : "phone-stock-control-glass smoked-glass-surface"}`}
       >
         <OptionalSvgIcon name="calendar" className="h-5 w-5" />
       </button>
 
-      {open && portalTarget && createPortal(
-        <div
-          className="smoked-glass-backdrop fixed inset-0 z-[9999] flex items-center justify-center p-4"
-          style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }}
-        >
-          <div
-            className="earnings-detail-glass smoked-glass-surface smoked-glass-calendar flex w-full max-w-lg flex-col rounded-3xl border border-white/15"
-            style={{
-              height: "min(88dvh, 880px)",
-              transformOrigin,
-              background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))",
-              backdropFilter: "blur(24px) saturate(180%)",
-              WebkitBackdropFilter: "blur(24px) saturate(180%)",
-              boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)",
-              animation: closing
-                ? "calendarSink 0.3s cubic-bezier(0.4,0,1,1) forwards"
-                : "calendarRise 0.32s cubic-bezier(0.22,1,0.36,1) both"
-            }}
-          >
+      <Bubble open={open} onClose={() => setOpen(false)} label="Earnings calendar" className="earnings-detail-glass smoked-glass-calendar flex max-w-lg flex-col" style={{ height: "min(88dvh, 880px)" }}>
             <div className="flex items-center justify-between px-4 pt-4 pb-3 shrink-0">
               <h2 className="mt-2 text-3xl font-semibold tracking-normal text-text-primary">Earnings Calendar</h2>
-              <GlossyIconButton aria-label="Close earnings calendar" onClick={closeCalendar}><GlossyCloseIcon /></GlossyIconButton>
+              <GlossyIconButton aria-label="Close earnings calendar" onClick={() => setOpen(false)}><GlossyCloseIcon /></GlossyIconButton>
             </div>
 
             <div className="grid grid-cols-7 px-4 pb-2 shrink-0">
@@ -319,35 +258,13 @@ export function EarningsCalendarButton({
                 );
               })}
             </div>
-          </div>
-        </div>,
-        portalTarget
-      )}
+      </Bubble>
 
-      {selected && portalTarget && createPortal(
-        <div
-          className="smoked-glass-backdrop fixed inset-0 z-[10000] flex items-center justify-center p-4"
-          style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }}
-          onClick={(e) => { if (e.target === e.currentTarget) setSelected(null); }}
-        >
-          <EarningsDetailCard event={selected} earnings={earnings} onBack={() => setSelected(null)} />
-        </div>,
-        portalTarget
-      )}
+      <Bubble open={selected !== null} onClose={() => setSelected(null)} label="Quarter details" zIndex={10000} className="earnings-detail-glass smoked-glass-calendar p-5" style={{ maxWidth: "min(380px, calc(100vw - 2rem))" }}>
+        {selected && <EarningsDetailCard event={selected} earnings={earnings} onBack={() => setSelected(null)} />}
+      </Bubble>
 
       <style>{`
-        @keyframes calendarRise {
-          from { transform: scale(0.08); opacity: 0; }
-          to   { transform: scale(1);    opacity: 1; }
-        }
-        @keyframes calendarSink {
-          from { transform: scale(1);    opacity: 1; }
-          to   { transform: scale(0.08); opacity: 0; }
-        }
-        @keyframes detailFadeIn {
-          from { opacity: 0; transform: scale(0.96) translateY(6px); }
-          to   { opacity: 1; transform: scale(1)    translateY(0);   }
-        }
         .earnings-detail-glass {
           background: linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54));
           border: 1px solid rgb(var(--white-rgb) / 0.15);

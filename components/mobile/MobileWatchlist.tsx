@@ -412,11 +412,16 @@ function WatchlistRow({
   );
 }
 
+// Kept between visits so coming back shows the list at once, then refreshes it.
+// Empty on a first load, so the server and browser still render the same thing.
+let lastStocks = new Map<string, StockSummary>();
+
 export function MobileWatchlist() {
-  const [symbols, setSymbols] = useState<string[]>([]);
-  const [stocks, setStocks] = useState<Map<string, StockSummary>>(new Map());
+  const [symbols, setSymbols] = useState<string[]>(() => lastStocks.size ? readWatchlist() : []);
+  const [stocks, setStocks] = useState(lastStocks);
+  useEffect(() => { lastStocks = stocks; }, [stocks]);
   const [loading, setLoading] = useState(true);
-  const [watchlistInitialized, setWatchlistInitialized] = useState(false);
+  const [watchlistInitialized, setWatchlistInitialized] = useState(() => lastStocks.size > 0);
   const [titleBarScrolled, setTitleBarScrolled] = useState(false);
   const [removingSymbols, setRemovingSymbols] = useState<Set<string>>(() => new Set());
   const removalTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -526,7 +531,6 @@ export function MobileWatchlist() {
     <div className="pb-24">
       <div
         className="fixed inset-x-0 top-0 z-30 px-4 pb-4 flex items-end justify-between gap-3"
-        data-stock-sheet-pinned-header
         style={{ paddingTop: "calc(0.75rem + env(safe-area-inset-top))" }}
       >
         <div

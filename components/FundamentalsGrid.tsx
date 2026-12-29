@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useState } from "react";
 
 import { formatCompact, formatCurrency, formatPercent } from "@/lib/format";
 import { WheelPrice } from "@/components/PriceChart";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
-import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
+import { MetricBubble, askWarrentAboutMetric } from "@/components/MetricBubble";
 
 type MetricValue = number | string | null;
 
@@ -18,19 +17,6 @@ type FundamentalItem = {
   /** Numeric reading and its rule-of-thumb "typical" band, for the range bar. */
   num?: number | null;
   range?: [number, number];
-};
-
-const INDICATOR_DESCRIPTIONS: Record<string, string> = {
-  "Market Cap": "The market value of the company's outstanding shares. It gives a rough sense of the company's overall size.",
-  Beta: "A measure of how much the stock has moved relative to the broader market. Values above 1 have historically moved more than the market; below 1, less.",
-  "P/E Ratio": "The share price compared with the company's earnings per share. Investors often use it to compare valuation with earnings and peers.",
-  "Forward P/E": "The share price compared with forecast earnings per share. It reflects expectations and can change as estimates are updated.",
-  PEG: "The P/E ratio adjusted for expected earnings growth. It combines valuation and growth estimates, so it depends on forecast quality.",
-  EPS: "Earnings per share: the company's profit allocated to each outstanding share over the reported period.",
-  "Average Volume": "The average number of shares traded per day. Higher volume generally means more trading activity.",
-  "Dividend Yield": "Annual dividends as a percentage of the share price. The yield can change when the price or dividend changes.",
-  "52W Low": "The lowest share price recorded over the past 52 weeks.",
-  "52W High": "The highest share price recorded over the past 52 weeks.",
 };
 
 function toNumber(value: MetricValue | undefined) {
@@ -141,20 +127,6 @@ export function FundamentalsGrid({
   const low52 = toNumber(metrics?.["52WeekLow"]);
   const volume = toNumber(metrics?.["10DayAverageTradingVolume"]);
   const [selectedIndicator, setSelectedIndicator] = useState<FundamentalItem | null>(null);
-  useEffect(() => {
-    if (!selectedIndicator) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, [selectedIndicator]);
-
-  function askWarrentAboutIndicator(item: FundamentalItem) {
-    const company = stockName || stockSymbol || "this stock";
-    const prompt = `What has been happening lately with ${item.label} for ${company}${stockSymbol ? ` (${stockSymbol})` : ""}? The current reading is ${item.value}. Explain what this indicator is showing, recent relevant changes and likely drivers, and how it relates to the stock's recent performance. Keep it concise.`;
-    setSelectedIndicator(null);
-    window.dispatchEvent(new CustomEvent("warrent-ask-indicator", { detail: { symbol: stockSymbol, prompt } }));
-  }
-
   const items: FundamentalItem[] = [
     {
       label: "Market Cap",
@@ -220,51 +192,52 @@ export function FundamentalsGrid({
   const pillClass = (tone: FundamentalItem["tone"]) =>
     tone === "positive" ? "bg-positive/15 text-positive" : tone === "negative" ? "bg-negative/15 text-negative" : "bg-panel-muted text-text-muted";
 
+  // Ratios with a typical band get a small bar showing where the value sits.
+  const hasRangeBar = (item: FundamentalItem) => embedded && item.range !== undefined && typeof item.num === "number";
+  const renderRangeBar = (item: FundamentalItem) => {
+    if (!item.range || typeof item.num !== "number") return null;
+    const [low, high] = item.range;
+    const scaleMax = high * 1.6;
+    const at = (v: number) => Math.max(0, Math.min(100, (v / scaleMax) * 100));
+    return (
+      <>
+        <span className="relative mt-1.5 block h-1.5 w-full rounded-full bg-panel-muted">
+          <span className="absolute inset-y-0 rounded-full bg-text-muted/30" style={{ left: `${at(low)}%`, width: `${at(high) - at(low)}%` }} />
+          <span
+            className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background ${item.tone === "negative" ? "bg-negative" : item.tone === "positive" ? "bg-positive" : "bg-accent"}`}
+            style={{ left: `${at(item.num)}%` }}
+          />
+        </span>
+        <span className="mt-1.5 flex justify-end text-xs">
+          <span className={toneClass(item.tone)}>{item.note}</span>
+        </span>
+      </>
+    );
+  };
+  const renderNotePill = (item: FundamentalItem) => item.note !== "Data unavailable" && (
+    <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${pillClass(item.tone)}`}>{item.note}</span>
+  );
+
+  // The whole row opens the explanation, not just the value.
   const renderMetricRow = (item: FundamentalItem) => {
-    const valueButton = (
+    const withBar = hasRangeBar(item);
+    return (
       <button
+        key={item.label}
         type="button"
         onClick={() => setSelectedIndicator(item)}
-        className="shrink-0 text-right text-text-primary"
         aria-label={`${item.label}: ${item.value}. Open explanation`}
+        className={`block w-full cursor-pointer border-b border-border-subtle text-left last:border-b-0 ${withBar ? "py-2.5" : "py-2"}`}
       >
-        <WheelPrice value={item.value} size="md" compact colorClass="text-text-primary" />
-      </button>
-    );
-    // Ratios with a typical band get a small bar showing where the value sits.
-    if (embedded && item.range && typeof item.num === "number") {
-      const [low, high] = item.range;
-      const scaleMax = high * 1.6;
-      const at = (v: number) => Math.max(0, Math.min(100, (v / scaleMax) * 100));
-      return (
-        <div key={item.label} className="border-b border-border-subtle py-2.5 last:border-b-0">
-          <div className="flex min-h-9 items-center justify-between gap-4">
-            <span className="min-w-0 text-sm text-text-muted">{item.label}</span>
-            {valueButton}
-          </div>
-          <div className="relative mt-1.5 h-1.5 w-full rounded-full bg-panel-muted">
-            <div className="absolute inset-y-0 rounded-full bg-text-muted/30" style={{ left: `${at(low)}%`, width: `${at(high) - at(low)}%` }} />
-            <span
-              className={`absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background ${item.tone === "negative" ? "bg-negative" : item.tone === "positive" ? "bg-positive" : "bg-accent"}`}
-              style={{ left: `${at(item.num)}%` }}
-            />
-          </div>
-          <div className="mt-1.5 flex justify-end text-xs">
-            <span className={toneClass(item.tone)}>{item.note}</span>
-          </div>
-        </div>
-      );
-    }
-    return (
-      <div key={item.label} className="flex min-h-11 items-center justify-between gap-4 border-b border-border-subtle py-2 last:border-b-0">
-        <span className="min-w-0 text-sm text-text-muted">{item.label}</span>
-        <span className="flex items-center gap-3">
-          {embedded && item.note !== "Data unavailable" && (
-            <span className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${pillClass(item.tone)}`}>{item.note}</span>
-          )}
-          {valueButton}
+        <span className={`flex items-center justify-between gap-4 ${withBar ? "min-h-9" : "min-h-7"}`}>
+          <span className="min-w-0 text-sm text-text-muted">{item.label}</span>
+          <span className="flex shrink-0 items-center gap-3">
+            {embedded && !withBar && renderNotePill(item)}
+            <WheelPrice value={item.value} size="md" compact colorClass="text-text-primary" />
+          </span>
         </span>
-      </div>
+        {withBar && renderRangeBar(item)}
+      </button>
     );
   };
 
@@ -304,39 +277,26 @@ export function FundamentalsGrid({
           <FiftyTwoWeekRange low52={low52} high52={high52} currentPrice={currentPrice} />
         </div>
       )}
-      {selectedIndicator && typeof document !== "undefined" && createPortal(
-        <div
-          className="smoked-glass-backdrop fixed inset-0 z-[9999] flex items-center justify-center p-4"
-          style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }}
-          onClick={(event) => { if (event.target === event.currentTarget) setSelectedIndicator(null); }}
-        >
-          <div
-            className="indicator-detail-panel smoked-glass-surface w-full max-w-sm rounded-3xl border border-white/15 p-5 shadow-2xl"
-            style={{ background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" }}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="mb-5 flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <OptionalSvgIcon name="info" className="h-6 w-6" colorClassName="text-text-primary" />
-                <h2 className="text-3xl font-semibold tracking-normal text-text-primary">{selectedIndicator.label}</h2>
-              </div>
-              <GlossyIconButton aria-label="Close indicator details" onClick={() => setSelectedIndicator(null)}><GlossyCloseIcon /></GlossyIconButton>
+      <MetricBubble
+        open={selectedIndicator !== null}
+        label={selectedIndicator?.label ?? ""}
+        onClose={() => setSelectedIndicator(null)}
+        onAsk={() => {
+          if (!selectedIndicator) return;
+          setSelectedIndicator(null);
+          askWarrentAboutMetric({ label: selectedIndicator.label, value: selectedIndicator.value, symbol: stockSymbol, name: stockName });
+        }}
+      >
+        {selectedIndicator && (
+          <>
+            <div className="flex items-center justify-between gap-3">
+              <WheelPrice value={selectedIndicator.value} size="xs" compact scale={2} colorClass="text-text-primary" />
+              {!hasRangeBar(selectedIndicator) && renderNotePill(selectedIndicator)}
             </div>
-            <p className="mb-6 text-sm leading-6 text-text-primary">{INDICATOR_DESCRIPTIONS[selectedIndicator.label] ?? `${selectedIndicator.label} is a financial measure used to understand the company's performance or valuation.`}</p>
-            <button
-              type="button"
-              onClick={() => askWarrentAboutIndicator(selectedIndicator)}
-              className="h-11 w-full rounded-full bg-accent text-sm font-semibold text-on-accent"
-            >
-              <span className="inline-flex items-center justify-center gap-2 text-on-accent">
-                <OptionalSvgIcon name="ai" className="h-5 w-5" colorClassName="text-on-accent" />
-                Ask Warrent
-              </span>
-            </button>
-          </div>
-        </div>,
-        document.body
-      )}
+            {hasRangeBar(selectedIndicator) && <div className="mt-3">{renderRangeBar(selectedIndicator)}</div>}
+          </>
+        )}
+      </MetricBubble>
     </section>
   );
 }

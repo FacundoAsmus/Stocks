@@ -125,6 +125,7 @@ export function FundamentalsSection({
         <FilingIndicators
           key={tab}
           symbol={symbol}
+          name={name}
           compact={compact}
           data={filings}
           category={tab}

@@ -5,6 +5,7 @@ import { ErrorState } from "@/components/ErrorState";
 import { DesktopStockDetail } from "@/components/DesktopStockDetail";
 import { getStockDetail } from "@/lib/finnhub";
 import { getSentimentScore, metricValue } from "@/lib/sentiment";
+import { StockAIChat } from "@/components/mobile/StockAIChat";
 import { MobileStockPage } from "@/components/mobile/MobileStockPage";
 
 interface StockPageProps {
@@ -54,6 +55,8 @@ export default async function StockPage({ params }: StockPageProps) {
             metrics={metrics}
           />
         </div>
+        {/* No pill here; it opens from "Ask Warrent" in the metric bubbles. */}
+        <StockAIChat stock={stock} currentPrice={currentPrice} sentiment={sentiment} metrics={metrics} hideTrigger />
       </DesktopOnly>
       </>
     );

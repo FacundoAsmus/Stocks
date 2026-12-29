@@ -8,6 +8,7 @@ import { MARKET_HEATMAP_GROUPS } from "@/lib/marketHeatmap";
 import { blendHeatGrids, buildHeatGrid, HEAT_SCALE_GRADIENT, heatColor, heatForChange, paintHeatGrid, type HeatGrid } from "@/lib/heatField";
 import { cn } from "@/lib/utils";
 import { formatPercent } from "@/lib/format";
+import { StockAIChat } from "@/components/mobile/StockAIChat";
 import { DesktopStockDetail } from "@/components/DesktopStockDetail";
 import { ErrorState } from "@/components/ErrorState";
 import type { getStockDetail } from "@/lib/finnhub";
@@ -178,14 +179,17 @@ function HeatScale({ className }: { className?: string }) {
   );
 }
 
+// Kept between visits so coming back shows the map at once instead of loading again.
+const groupCache = new Map<string, { stocks: HeatmapStock[]; at: number }>();
+let lastSectorChanges: Record<string, number | null> = {};
+
 export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boolean }) {
   const [activeGroup, setActiveGroup] = useState(MARKET_HEATMAP_GROUPS[0].id);
   // The group on screen and the one it replaced, whose names fade out.
-  const [view, setView] = useState<{ id: number; stocks: HeatmapStock[]; leaving: HeatmapStock[] }>({ id: 0, stocks: [], leaving: [] });
+  const [view, setView] = useState<{ id: number; stocks: HeatmapStock[]; leaving: HeatmapStock[] }>(() => ({ id: 0, stocks: groupCache.get(MARKET_HEATMAP_GROUPS[0].id)?.stocks ?? [], leaving: [] }));
   const { stocks, leaving: leavingStocks } = view;
-  const groupCacheRef = useRef(new Map<string, { stocks: HeatmapStock[]; at: number }>());
   const [loading, setLoading] = useState(true);
-  const [sectorChanges, setSectorChanges] = useState<Record<string, number | null>>({});
+  const [sectorChanges, setSectorChanges] = useState(lastSectorChanges);
   const [error, setError] = useState<string | null>(null);
   const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const [detail, setDetail] = useState<DetailPayload | null>(null);
@@ -209,11 +213,11 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
   useEffect(() => {
     const controller = new AbortController();
     const show = (next: HeatmapStock[]) => {
-      setView((current) => ({ id: current.id + 1, stocks: next, leaving: current.stocks }));
+      setView((current) => current.stocks === next ? current : { id: current.id + 1, stocks: next, leaving: current.stocks });
       setLoading(false);
     };
     setError(null);
-    const cached = groupCacheRef.current.get(activeGroup);
+    const cached = groupCache.get(activeGroup);
     if (cached && Date.now() - cached.at < GROUP_CACHE_MS) {
       show(cached.stocks);
       return;
@@ -225,7 +229,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
         const payload = await response.json() as { stocks?: HeatmapStock[]; error?: string };
         if (!response.ok) throw new Error(payload.error ?? "Unable to load heatmap.");
         const next = payload.stocks ?? [];
-        if (next.length) groupCacheRef.current.set(activeGroup, { stocks: next, at: Date.now() });
+        if (next.length) groupCache.set(activeGroup, { stocks: next, at: Date.now() });
         show(next);
       })
       .catch((reason: unknown) => {
@@ -240,7 +244,7 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
     const controller = new AbortController();
     fetch("/api/market-heatmap/sectors", { signal: controller.signal })
       .then((response) => response.ok ? response.json() as Promise<{ changes?: Record<string, number | null> }> : null)
-      .then((payload) => { if (payload?.changes) setSectorChanges(payload.changes); })
+      .then((payload) => { if (payload?.changes) { lastSectorChanges = payload.changes; setSectorChanges(payload.changes); } })
       // The heatmap still works without sector temperatures.
       .catch(() => undefined);
     return () => controller.abort();
@@ -326,7 +330,9 @@ export function MarketHeatmap({ desktopLayout = false }: { desktopLayout?: boole
         <div ref={detailColumnRef} className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto">
           {detailLoading ? <div className="flex h-full items-center justify-center text-sm text-text-muted">Loading {selectedSymbol}…</div>
             : detailError ? <div className="p-8"><ErrorState title={`Unable to load ${selectedSymbol}`} message={detailError} /></div>
-            : detail ? <div className="px-6 py-8"><DesktopStockDetail stock={detail.stock} currentPrice={detail.currentPrice} sentiment={detail.sentiment} metrics={detail.metrics} chartHeightClassName="h-[384px]" earningsCalendarContainerRef={detailColumnRef} hideCursorDateTooltip /></div>
+            : detail ? <div className="px-6 py-8"><DesktopStockDetail stock={detail.stock} currentPrice={detail.currentPrice} sentiment={detail.sentiment} metrics={detail.metrics} chartHeightClassName="h-[384px]" earningsCalendarContainerRef={detailColumnRef} hideCursorDateTooltip />
+              {/* No pill here; it opens from "Ask Warrent" in the metric bubbles. */}
+              <StockAIChat stock={detail.stock} currentPrice={detail.currentPrice} sentiment={detail.sentiment} metrics={detail.metrics} hideTrigger /></div>
             : null}
         </div>
       ) : (

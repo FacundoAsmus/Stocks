@@ -188,7 +188,7 @@ export function MobileCompareSearch({
         })}
       </div>}
 
-      <div className="smoked-glass-surface fixed lg:hidden overflow-hidden rounded-full border border-orange-400/35 text-[#f97316]"
+      <div data-stock-floating className="smoked-glass-surface fixed lg:hidden overflow-hidden rounded-full border border-orange-400/35 text-[#f97316]"
         style={{
           zIndex: 1004, bottom, right: expanded ? "1rem" : "1.25rem", width: expanded ? "calc(100vw - 2rem)" : "3.5rem", height: "3.5rem",
           background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))",

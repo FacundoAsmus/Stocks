@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { formatCompact, formatPercent } from "@/lib/format";
 import { WheelPrice } from "@/components/PriceChart";
+import { MetricBubble, askWarrentAboutMetric } from "@/components/MetricBubble";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 
 export type FilingIndicator = {
@@ -28,7 +29,8 @@ const DE_BANDS = [
   { label: "High", upTo: DE_SCALE_MAX, color: "var(--color-negative)" },
 ] as const;
 
-function DebtEquityRange({ indicators, debtEquityRatio, sideBySide = false }: { indicators: FilingIndicator[]; debtEquityRatio?: number | string | null; sideBySide?: boolean }) {
+function DebtEquityRange({ indicators, debtEquityRatio, symbol, name, sideBySide = false }: { indicators: FilingIndicator[]; debtEquityRatio?: number | string | null; symbol: string; name: string; sideBySide?: boolean }) {
+  const [explained, setExplained] = useState(false);
   const latest = [...indicators].reverse().find((item) => item.debt !== null && item.equity !== null);
   const finnhubRatio = debtEquityRatio == null ? Number.NaN : Number(debtEquityRatio);
   const debt = latest?.debt == null ? null : Math.max(0, latest.debt);
@@ -39,40 +41,63 @@ function DebtEquityRange({ indicators, debtEquityRatio, sideBySide = false }: { 
   const band = DE_BANDS.find((item) => ratio <= item.upTo) ?? DE_BANDS[DE_BANDS.length - 1];
   const markerLeft = (Math.min(ratio, DE_SCALE_MAX) / DE_SCALE_MAX) * 100;
 
-  return (
-    <div className={sideBySide ? "w-full" : "mb-7 w-full"}>
-      <p className="-ml-5 mb-3 inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-accent">
-        <OptionalSvgIcon name="capex" className="h-5 w-5" colorClassName="text-accent" />Debt to equity
-      </p>
-      <div className="mb-1 flex items-center gap-3 text-text-primary">
-        <WheelPrice value={`${ratio.toFixed(2)}x`} size="xs" compact scale={2} />
+  const label = "Debt to equity";
+  const value = `${ratio.toFixed(2)}x`;
+  // Shown on the page and again inside the explanation bubble.
+  const reading = (
+    <>
+      <span className="mb-1 flex items-center gap-3 text-text-primary">
+        <WheelPrice value={value} size="xs" compact scale={2} />
         <span className="rounded-full px-2.5 py-0.5 text-xs font-semibold" style={{ color: band.color, backgroundColor: `color-mix(in srgb, ${band.color} 14%, transparent)` }}>{band.label}</span>
-      </div>
+      </span>
       {debt !== null && equity !== null && (
-        <p className="mb-5 text-sm text-text-muted">Debt ${formatCompact(debt)} · Equity ${formatCompact(equity)}</p>
+        <span className="mb-5 block text-sm text-text-muted">Debt ${formatCompact(debt)} · Equity ${formatCompact(equity)}</span>
       )}
-      <div className="relative">
-        <div className="flex h-2.5 gap-[3px] overflow-hidden rounded-full">
+      <span className="relative block">
+        <span className="flex h-2.5 gap-[3px] overflow-hidden rounded-full">
           {DE_BANDS.map((item, index) => {
             const from = index === 0 ? 0 : DE_BANDS[index - 1].upTo;
             return <span key={item.label} className="h-full opacity-85" style={{ flex: item.upTo - from, backgroundColor: item.color }} />;
           })}
-        </div>
+        </span>
         <span
           className="absolute top-1/2 h-5 w-[3px] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{ left: `${markerLeft}%`, backgroundColor: "var(--color-range-marker)" }}
           aria-label={`Debt to equity ${ratio.toFixed(2)}x, ${band.label.toLowerCase()}`}
         />
-      </div>
-      <div className="relative mt-2 h-4 text-xs text-text-muted">
+      </span>
+      <span className="relative mt-2 block h-4 text-xs text-text-muted">
         <span className="absolute left-0">0x</span>
         <span className="absolute -translate-x-1/2" style={{ left: `${(0.5 / DE_SCALE_MAX) * 100}%` }}>0.5x</span>
         <span className="absolute -translate-x-1/2" style={{ left: `${(1.5 / DE_SCALE_MAX) * 100}%` }}>1.5x</span>
         <span className="absolute right-0">3x+</span>
-      </div>
-      <div className="mt-1 flex justify-between text-xs font-semibold">
+      </span>
+      <span className="mt-1 flex justify-between text-xs font-semibold">
         {DE_BANDS.map((item) => <span key={item.label} style={{ color: item.color }}>{item.label}</span>)}
-      </div>
+      </span>
+    </>
+  );
+
+  return (
+    <div className={sideBySide ? "w-full" : "mb-7 w-full"}>
+      {/* The whole block opens the explanation; there is no chart to interact with here. */}
+      <button type="button" onClick={() => setExplained(true)} aria-label={`${label}: ${value}, ${band.label.toLowerCase()}. Open explanation`} className="block w-full cursor-pointer text-left">
+        <span className="-ml-5 mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-accent">
+          <OptionalSvgIcon name="capex" className="h-5 w-5" colorClassName="text-accent" />{label}
+        </span>
+        {reading}
+      </button>
+      <MetricBubble
+        open={explained}
+        label={label}
+        onClose={() => setExplained(false)}
+        onAsk={() => {
+          setExplained(false);
+          askWarrentAboutMetric({ label, value, symbol, name });
+        }}
+      >
+        {reading}
+      </MetricBubble>
     </div>
   );
 }
@@ -85,7 +110,10 @@ function AnnualIndicatorChart({
   started,
   compact = false,
   valueFormat = "currency",
-  sideBySide = false
+  sideBySide = false,
+  symbol,
+  name,
+  inBubble = false
 }: {
   title: string;
   icon?: string;
@@ -97,7 +125,12 @@ function AnnualIndicatorChart({
   valueFormat?: "currency" | "percent";
   /** PC Fundamentals: charts sit next to each other, so no wide bleed. */
   sideBySide?: boolean;
+  symbol: string;
+  name: string;
+  /** Inside the explanation bubble, which already shows the title. */
+  inBubble?: boolean;
 }) {
+  const [explained, setExplained] = useState(false);
   const [animated, setAnimated] = useState(false);
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const values = indicators.map((indicator) => indicator[field]);
@@ -132,27 +165,37 @@ function AnnualIndicatorChart({
     return () => cancelAnimationFrame(frame);
   }, [started]);
 
+  const readout = (
+    <span className="flex items-baseline gap-2 text-text-primary">
+      <WheelPrice value={displayedValue === null ? "N/A" : formatValue(displayedValue)} size="xs" compact scale={2} />
+      {change !== null && (
+        <span className={`text-sm font-semibold ${changeIsGood ? "text-positive" : "text-negative"}`}>
+          {change >= 0 ? "+" : ""}{change.toFixed(1)}{valueFormat === "percent" ? " pts" : "%"}
+          {previousYear ? <span className="ml-1 font-normal text-text-muted">vs {previousYear}</span> : null}
+        </span>
+      )}
+    </span>
+  );
+  const latestValue = latestIndex >= 0 ? values[latestIndex] : null;
+
   return (
     <section>
-      <p className="-ml-5 mb-3 inline-flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-accent">
-        {icon && <OptionalSvgIcon name={icon} className="h-5 w-5" colorClassName="text-accent" />}{title}
-      </p>
-      <div className="mb-5 flex items-baseline gap-2 text-text-primary">
-        <WheelPrice value={displayedValue === null ? "N/A" : formatValue(displayedValue)} size="xs" compact scale={2} />
-        {change !== null && (
-          <span className={`text-sm font-semibold ${changeIsGood ? "text-positive" : "text-negative"}`}>
-            {change >= 0 ? "+" : ""}{change.toFixed(1)}{valueFormat === "percent" ? " pts" : "%"}
-            {previousYear ? <span className="ml-1 font-normal text-text-muted">vs {previousYear}</span> : null}
+      {inBubble ? <div className="mb-4">{readout}</div> : (
+        // Only the title and value open the explanation, so the bars keep their own hover.
+        <button type="button" onClick={() => setExplained(true)} className="mb-5 block w-fit cursor-pointer text-left">
+          <span className="-ml-5 mb-3 flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.18em] text-accent">
+            {icon && <OptionalSvgIcon name={icon} className="h-5 w-5" colorClassName="text-accent" />}{title}
           </span>
-        )}
-      </div>
-      <div className={`relative w-full ${compact ? "h-52" : sideBySide ? "h-64" : "h-[19.2rem]"} border-y border-border-subtle ${sideBySide ? "" : "lg:-mx-5 lg:w-[calc(100%+2.5rem)]"}`}>
+          {readout}
+        </button>
+      )}
+      <div className={`relative w-full ${inBubble ? "h-44" : compact ? "h-52" : sideBySide ? "h-64" : "h-[19.2rem]"} border-y border-border-subtle ${sideBySide || inBubble ? "" : "lg:-mx-5 lg:w-[calc(100%+2.5rem)]"}`}>
         <div
           className="absolute inset-x-0 border-t border-border-subtle"
           style={hasNegativeValues ? { top: baseline } : { bottom: baseline }}
           aria-hidden
         />
-        <div className={`mx-auto h-full w-full ${sideBySide ? "" : "lg:w-3/5"}`}>
+        <div className={`mx-auto h-full w-full ${sideBySide || inBubble ? "" : "lg:w-3/5"}`}>
           <div className="grid h-full grid-flow-col auto-cols-fr">
             {indicators.map((indicator, index) => {
             const value = indicator[field];
@@ -187,12 +230,31 @@ function AnnualIndicatorChart({
           </div>
         </div>
       </div>
+      {!inBubble && (
+        <MetricBubble
+          open={explained}
+          label={title}
+          onClose={() => setExplained(false)}
+          onAsk={() => {
+            setExplained(false);
+            askWarrentAboutMetric({
+              label: title,
+              value: latestValue === null ? "N/A" : `${formatValue(latestValue)} (fiscal year ${indicators[latestIndex].year})`,
+              symbol,
+              name,
+            });
+          }}
+        >
+          <AnnualIndicatorChart title={title} field={field} indicators={indicators} started valueFormat={valueFormat} symbol={symbol} name={name} inBubble />
+        </MetricBubble>
+      )}
     </section>
   );
 }
 
-export function FilingIndicators({ symbol, compact = false, includeExtendedMetrics: includeExtendedMetricsProp = false, debtEquityRatio, data, category, bare = false, sideBySide = false }: {
+export function FilingIndicators({ symbol, name = "", compact = false, includeExtendedMetrics: includeExtendedMetricsProp = false, debtEquityRatio, data, category, bare = false, sideBySide = false }: {
   symbol: string;
+  name?: string;
   compact?: boolean;
   includeExtendedMetrics?: boolean;
   debtEquityRatio?: number | string | null;
@@ -287,31 +349,31 @@ export function FilingIndicators({ symbol, compact = false, includeExtendedMetri
             {(!includeExtendedMetrics || activeCategory === "growth") && (
               <>
                 {includeExtendedMetrics && indicators.some((indicator) => indicator.revenue !== null) && (
-                  <AnnualIndicatorChart title="Revenue" icon="capex" field="revenue" valueFormat="currency" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
+                  <AnnualIndicatorChart title="Revenue" icon="capex" field="revenue" valueFormat="currency" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} symbol={symbol} name={name} />
                 )}
                 {includeExtendedMetrics && indicators.some((indicator) => indicator.netMargin !== null) && (
-                  <AnnualIndicatorChart title="Net margin" icon="capex" field="netMargin" valueFormat="percent" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
+                  <AnnualIndicatorChart title="Net margin" icon="capex" field="netMargin" valueFormat="percent" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} symbol={symbol} name={name} />
                 )}
               </>
             )}
             {includeExtendedMetrics && activeCategory === "financial-health" && (hasFinnhubDebtEquityRatio || indicators.some((indicator) => indicator.debt !== null)) && (
               <>
-              <DebtEquityRange indicators={indicators} debtEquityRatio={debtEquityRatio} sideBySide={sideBySide} />
+              <DebtEquityRange indicators={indicators} debtEquityRatio={debtEquityRatio} sideBySide={sideBySide} symbol={symbol} name={name} />
               {indicators.some((indicator) => indicator.debt !== null) && (
-                <AnnualIndicatorChart title="Debt" icon="capex" field="debt" valueFormat="currency" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
+                <AnnualIndicatorChart title="Debt" icon="capex" field="debt" valueFormat="currency" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} symbol={symbol} name={name} />
               )}
               </>
             )}
             {(!includeExtendedMetrics || activeCategory === "cash-flows") && (
               <>
                 {indicators.some((indicator) => indicator.capex !== null) && (
-                  <AnnualIndicatorChart title="CapEx" icon="capex" field="capex" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
+                  <AnnualIndicatorChart title="CapEx" icon="capex" field="capex" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} symbol={symbol} name={name} />
                 )}
                 {indicators.some((indicator) => indicator.researchAndDevelopment !== null) && (
-                  <AnnualIndicatorChart title="R&D" icon="capex" field="researchAndDevelopment" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
+                  <AnnualIndicatorChart title="R&D" icon="capex" field="researchAndDevelopment" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} symbol={symbol} name={name} />
                 )}
                 {indicators.some((indicator) => indicator.freeCashFlow !== null) && (
-                  <AnnualIndicatorChart title="Free cash flow" icon="capex" field="freeCashFlow" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} />
+                  <AnnualIndicatorChart title="Free cash flow" icon="capex" field="freeCashFlow" indicators={indicators} started={started} compact={compact} sideBySide={sideBySide} symbol={symbol} name={name} />
                 )}
               </>
             )}

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useState } from "react";
+import { Bubble } from "@/components/Bubble";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 import { getAlertDeviceId, notifyPriceAlertsChanged } from "@/lib/priceAlertClient";
@@ -14,32 +14,16 @@ export function StockPriceAlertButton({ symbol, name, currentPrice, mobile = fal
   symbol: string; name: string; currentPrice: number; mobile?: boolean; mobileHeader?: boolean; mobileHeaderPill?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const [closing, setClosing] = useState(false);
-  const [mounted, setMounted] = useState(false);
   const [price, setPrice] = useState("");
   const [direction, setDirection] = useState<Direction>("crossing");
   const [alerts, setAlerts] = useState<PriceAlert[]>([]);
   const [message, setMessage] = useState("");
   const ownAlerts = alerts.filter(alert => alert.symbol === symbol);
 
-  function closeAlert() {
-    if (closing) return;
-    setClosing(true);
-    window.setTimeout(() => { setOpen(false); setClosing(false); }, 240);
-  }
-
   useEffect(() => {
-    setMounted(true);
     if (!navigator.serviceWorker) return;
     fetch(`/api/alerts?deviceId=${encodeURIComponent(getAlertDeviceId())}`).then(response => response.ok ? response.json() : null).then(data => { if (data?.alerts) setAlerts(data.alerts); }).catch(() => {});
   }, []);
-
-  useLayoutEffect(() => {
-    if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = previousOverflow; };
-  }, [open]);
 
   async function saveAlert() {
     const target = Number(price);
@@ -62,7 +46,7 @@ export function StockPriceAlertButton({ symbol, name, currentPrice, mobile = fal
       notifyPriceAlertsChanged();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save alert."); return; }
     setPrice(""); setMessage("Alert saved");
-    window.setTimeout(() => { closeAlert(); setMessage(""); }, 700);
+    window.setTimeout(() => { setOpen(false); setMessage(""); }, 700);
   }
 
   async function removeAlert(id: string) {
@@ -78,32 +62,27 @@ export function StockPriceAlertButton({ symbol, name, currentPrice, mobile = fal
       style={mobile && !mobileHeader ? { top: "calc(0.75rem + env(safe-area-inset-top))", right: "1rem", zIndex: 500, background: "transparent" } : undefined}>
 <OptionalSvgIcon name={ownAlerts.length > 0 ? "filled-bell" : "alerts"} className="h-5 w-5" />
     </button>
-    {mounted && open && createPortal(
-      <div className="smoked-glass-backdrop fixed inset-0 z-[1200] flex items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.16)", backdropFilter: "blur(12px) brightness(0.97)", WebkitBackdropFilter: "blur(12px) brightness(0.97)" }} onClick={closeAlert}>
-        <div className="smoked-glass-surface w-full max-w-sm rounded-3xl border border-white/15 p-5 shadow-2xl" style={{ animation: closing ? "desktopCalendarSink 0.24s cubic-bezier(0.22,1,0.36,1) forwards" : "desktopCalendarRise 0.24s cubic-bezier(0.22,1,0.36,1) both", background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" }} onClick={event => event.stopPropagation()}>
-          <div className="mb-5 flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <OptionalSvgIcon name="alerts" className="h-6 w-6" colorClassName="text-accent" />
-              <h2 className="text-3xl font-semibold tracking-normal text-text-primary">Alerts</h2>
-            </div>
-            <GlossyIconButton aria-label="Close alerts" onClick={closeAlert}><GlossyCloseIcon /></GlossyIconButton>
-          </div>
-          <label className="mb-2 block text-xs font-medium text-text-muted">Price</label>
-          <input type="number" min="0" step="any" inputMode="decimal" placeholder={`Current $${currentPrice.toFixed(2)}`} value={price} onChange={event => setPrice(event.target.value)}
-            className="smoked-glass-control mb-4 h-12 w-full rounded-full border border-border-subtle bg-black/30 px-4 text-sm text-text-primary outline-none focus:border-accent" />
-          <label className="mb-2 block text-xs font-medium text-text-muted">Notify me</label>
-          <select value={direction} onChange={event => setDirection(event.target.value as Direction)}
-            className="smoked-glass-control mb-5 h-12 w-full appearance-none rounded-full border border-border-subtle bg-black/30 px-4 text-sm text-text-primary outline-none focus:border-accent">
-            <option value="crossing">Alert when passing</option>
-            <option value="below">Alert only when going below</option>
-            <option value="above">Alert when going above</option>
-          </select>
-          {ownAlerts.length > 0 && <div className="mb-4 space-y-2">{ownAlerts.map(alert => <div key={alert.id} className="smoked-glass-control flex items-center justify-between rounded-xl bg-black/20 px-3 py-2 text-sm text-text-muted"><span>${alert.price.toFixed(2)} · {alert.direction === "crossing" ? "Passing" : alert.direction === "below" ? "Below" : "Above"}</span><button type="button" onClick={() => removeAlert(alert.id)} aria-label={`Cancel alert at $${alert.price.toFixed(2)}`} title="Cancel alert" className="flex h-8 w-8 items-center justify-center rounded-full text-accent transition hover:bg-white/10"><OptionalSvgIcon name="cancel-alert" className="h-4 w-4" /></button></div>)}</div>}
-          {message && <p role="status" className="mb-3 text-xs text-accent">{message}</p>}
-          <button onClick={saveAlert} className="h-11 w-full rounded-full bg-accent text-on-accent text-sm font-semibold">Save</button>
+    <Bubble open={open} onClose={() => setOpen(false)} label="Price alerts" className="max-w-sm p-5">
+      <div className="mb-5 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <OptionalSvgIcon name="alerts" className="h-6 w-6" colorClassName="text-accent" />
+          <h2 className="text-3xl font-semibold tracking-normal text-text-primary">Alerts</h2>
         </div>
-      </div>, document.body
-    )}
-    <style>{`@keyframes desktopCalendarRise { from { transform: scale(0.94); opacity: 0; } to { transform: scale(1); opacity: 1; } } @keyframes desktopCalendarSink { from { transform: scale(1); opacity: 1; } to { transform: scale(0.94); opacity: 0; } }`}</style>
+        <GlossyIconButton aria-label="Close alerts" onClick={() => setOpen(false)}><GlossyCloseIcon /></GlossyIconButton>
+      </div>
+      <label className="mb-2 block text-xs font-medium text-text-muted">Price</label>
+      <input type="number" min="0" step="any" inputMode="decimal" placeholder={`Current $${currentPrice.toFixed(2)}`} value={price} onChange={event => setPrice(event.target.value)}
+        className="smoked-glass-control mb-4 h-12 w-full rounded-full border border-border-subtle bg-black/30 px-4 text-sm text-text-primary outline-none focus:border-accent" />
+      <label className="mb-2 block text-xs font-medium text-text-muted">Notify me</label>
+      <select value={direction} onChange={event => setDirection(event.target.value as Direction)}
+        className="smoked-glass-control mb-5 h-12 w-full appearance-none rounded-full border border-border-subtle bg-black/30 px-4 text-sm text-text-primary outline-none focus:border-accent">
+        <option value="crossing">Alert when passing</option>
+        <option value="below">Alert only when going below</option>
+        <option value="above">Alert when going above</option>
+      </select>
+      {ownAlerts.length > 0 && <div className="mb-4 space-y-2">{ownAlerts.map(alert => <div key={alert.id} className="smoked-glass-control flex items-center justify-between rounded-xl bg-black/20 px-3 py-2 text-sm text-text-muted"><span>${alert.price.toFixed(2)} · {alert.direction === "crossing" ? "Passing" : alert.direction === "below" ? "Below" : "Above"}</span><button type="button" onClick={() => removeAlert(alert.id)} aria-label={`Cancel alert at $${alert.price.toFixed(2)}`} title="Cancel alert" className="flex h-8 w-8 items-center justify-center rounded-full text-accent transition hover:bg-white/10"><OptionalSvgIcon name="cancel-alert" className="h-4 w-4" /></button></div>)}</div>}
+      {message && <p role="status" className="mb-3 text-xs text-accent">{message}</p>}
+      <button onClick={saveAlert} className="h-11 w-full rounded-full bg-accent text-on-accent text-sm font-semibold">Save</button>
+    </Bubble>
   </>;
 }

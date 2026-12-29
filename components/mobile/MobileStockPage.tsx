@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { AddToWatchlistButton } from "@/components/AddToWatchlistButton";
@@ -50,8 +49,7 @@ export function MobileStockPage(props: MobileStockPageProps) {
   const [comparisonDetail, setComparisonDetail] = useState<ComparisonDetailPayload | null>(null);
   const [comparisonLoading, setComparisonLoading] = useState(false);
   const [comparisonError, setComparisonError] = useState<string | null>(null);
-  const [settingsPhase, setSettingsPhase] = useState<"closed" | "open" | "closing">("closed");
-  const [settingsOrigin, setSettingsOrigin] = useState({ x: 0, y: 0 });
+  const [settingsOpen, setSettingsOpen] = useState(false);
   // ETFs don't file earnings reports the way individual companies do, so an
   // earnings calendar doesn't apply to them.
   const isEtf = SECTOR_ETFS.some(e => e.symbol === stock.symbol);
@@ -132,19 +130,6 @@ export function MobileStockPage(props: MobileStockPageProps) {
     else router.back();
   }
 
-  function closeSettings() {
-    if (settingsPhase !== "open") return;
-    setSettingsPhase("closing");
-    window.setTimeout(() => setSettingsPhase("closed"), 300);
-  }
-
-  function openSettings(event: MouseEvent<HTMLButtonElement>) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    setSettingsOrigin({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-    setCompareSearchOpen(false);
-    setSettingsPhase("open");
-  }
-
   return (
     <>
       {/* AI Chat — self-contained floating pill + overlay, mounted always */}
@@ -154,9 +139,8 @@ export function MobileStockPage(props: MobileStockPageProps) {
         sentiment={sentiment}
         metrics={metrics}
         comparisonStock={comparisonDetail ?? undefined}
-        hideTrigger={settingsPhase !== "closed"}
       />
-      {settingsPhase !== "closed" && <MobileSettingsPanel closing={settingsPhase === "closing"} onClose={closeSettings} origin={settingsOrigin} />}
+      <MobileSettingsPanel open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <MobileCompareSearch
         primarySymbol={stock.symbol}
         open={compareSearchOpen}
@@ -171,7 +155,7 @@ export function MobileStockPage(props: MobileStockPageProps) {
       />
 
       <div className="lg:hidden" style={{ height: "calc(2.5rem + env(safe-area-inset-top))", paddingTop: "env(safe-area-inset-top)", boxSizing: "border-box" }}>
-        {settingsPhase === "closed" && !compareSearchOpen && <div className="flex h-10 items-center justify-between px-4">
+        {!compareSearchOpen && <div className="flex h-10 items-center justify-between px-4">
             <button
               onClick={handleBack}
               aria-label="Back"
@@ -184,7 +168,7 @@ export function MobileStockPage(props: MobileStockPageProps) {
                 {!isEtf && <EarningsCalendarButton earnings={stock.earnings} inPill />}
                 <StockPriceAlertButton symbol={stock.symbol} name={stock.profile.name ?? stock.symbol} currentPrice={currentPrice} mobile mobileHeader mobileHeaderPill />
               </div>
-              <button type="button" aria-label="Settings" title="Settings" onClick={openSettings}
+              <button type="button" aria-label="Settings" title="Settings" onClick={() => setSettingsOpen(true)}
                 className="smoked-glass-surface phone-stock-control-glass flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-accent">
                 <OptionalSvgIcon name="settings" className="h-6 w-6" />
               </button>
