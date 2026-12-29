@@ -7,6 +7,8 @@ import { WheelPrice } from "@/components/PriceChart";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
 import { MetricBubble, askWarrentAboutMetric } from "@/components/MetricBubble";
 
+const RANGE_LABEL = "52W High / Low";
+
 type MetricValue = number | string | null;
 
 type FundamentalItem = {
@@ -54,14 +56,6 @@ function dividendTone(value: number | null) {
   return { tone: "positive" as const, note: "Shareholder Return" };
 }
 
-function highLowTone(currentPrice: number, target: number | null, type: "high" | "low") {
-  if (!target || !currentPrice) return { tone: "neutral" as const, note: "Data unavailable" };
-  const distance = Math.abs(currentPrice - target) / target;
-  if (type === "high" && distance < 0.08) return { tone: "negative" as const, note: "Near 52W High" };
-  if (type === "low" && distance < 0.12) return { tone: "positive" as const, note: "Near 52W Low" };
-  return { tone: "neutral" as const, note: "Normal Range" };
-}
-
 function invertedSentimentColor(position: number) {
   const stops: [number, [number, number, number]][] = [
     [0, [52, 211, 153]], [25, [163, 230, 53]], [50, [250, 204, 21]],
@@ -88,10 +82,8 @@ export function FundamentalsGrid({
   stockSymbol = "",
   stockName = "",
   isEtf = false,
-  show52WeekRange = false,
   embedded = false,
-  wide = false,
-  excludeLabels = []
+  wide = false
 }: {
   metrics?: Record<string, MetricValue>;
   marketCap?: number;
@@ -99,13 +91,10 @@ export function FundamentalsGrid({
   stockSymbol?: string;
   stockName?: string;
   isEtf?: boolean;
-  show52WeekRange?: boolean;
-  /** Inside the Fundamentals section's Valuation tab: no own heading, no 52W bar. */
+  /** Inside the Fundamentals section's Valuation tab: no own heading. */
   embedded?: boolean;
   /** PC: Valuation on the left, size/trading/52W on the right. */
   wide?: boolean;
-  /** Labels shown elsewhere on the page (e.g. phone price stats). */
-  excludeLabels?: string[];
 }) {
   const pe = toNumber(metrics?.peTTM ?? metrics?.peNormalizedAnnual);
   const forwardPe = toNumber(metrics?.forwardPE ?? null);        // ✅ correct Finnhub field
@@ -168,24 +157,21 @@ export function FundamentalsGrid({
     { label: "Dividend Yield", value: formatPercent(dividendYield), ...dividendTone(dividendYield) }
   ];
 
-  if (!show52WeekRange) {
-    items.splice(6, 0,
-      { label: "52W Low", value: formatCurrency(low52), ...highLowTone(currentPrice, low52, "low") },
-      { label: "52W High", value: formatCurrency(high52), ...highLowTone(currentPrice, high52, "high") }
-    );
-  }
-
   const ETF_EXCLUDED_LABELS = new Set([
     "Market Cap", "P/E Ratio", "Forward P/E", "PEG", "EPS", "Dividend Yield"
   ]);
-  const visibleItems = (isEtf ? items.filter(item => !ETF_EXCLUDED_LABELS.has(item.label)) : items)
-    .filter((item) => !excludeLabels.includes(item.label));
+  const visibleItems = isEtf ? items.filter(item => !ETF_EXCLUDED_LABELS.has(item.label)) : items;
   const groupItems = (labels: string[]) => labels
     .map((label) => visibleItems.find((item) => item.label === label))
     .filter((item): item is FundamentalItem => item !== undefined);
   const valuationItems = groupItems(["P/E Ratio", "Forward P/E", "PEG", "EPS", "Dividend Yield"]);
   const tradingItems = groupItems(["Market Cap", "Average Volume", "Beta"]);
-  const rangeItems = show52WeekRange ? [] : groupItems(["52W Low", "52W High"]);
+  const rangeItem: FundamentalItem | null = high52 !== null && low52 !== null && high52 >= low52
+    ? { label: RANGE_LABEL, value: `${formatCurrency(low52)} to ${formatCurrency(high52)}, now ${formatCurrency(currentPrice)}`, tone: "neutral", note: "" }
+    : null;
+  const rangeLine = rangeItem && low52 !== null && high52 !== null
+    ? <FiftyTwoWeekRange low52={low52} high52={high52} currentPrice={currentPrice} />
+    : null;
 
   const toneClass = (tone: FundamentalItem["tone"]) =>
     tone === "positive" ? "text-positive" : tone === "negative" ? "text-negative" : "text-text-muted";
@@ -255,7 +241,7 @@ export function FundamentalsGrid({
             {valuationItems.map(renderMetricRow)}
           </div>
         )}
-        {(tradingItems.length > 0 || rangeItems.length > 0) && (
+        {(tradingItems.length > 0 || rangeItem) && (
           <div className="space-y-8">
             {tradingItems.length > 0 && (
               <div>
@@ -263,20 +249,21 @@ export function FundamentalsGrid({
                 {tradingItems.map(renderMetricRow)}
               </div>
             )}
-            {rangeItems.length > 0 && (
-              <div>
-                <h3 className="mb-1 text-xs font-semibold uppercase tracking-[0.12em] text-accent">52W Range</h3>
-                {rangeItems.map(renderMetricRow)}
-              </div>
+            {rangeItem && (
+              // Between lg and xl the columns stack, so cap the line instead of running edge to edge.
+              <button
+                type="button"
+                onClick={() => setSelectedIndicator(rangeItem)}
+                aria-label={`${RANGE_LABEL}: ${rangeItem.value}. Open explanation`}
+                className="block w-full cursor-pointer text-left lg:max-xl:max-w-xl"
+              >
+                <span className="mb-3 block text-xs font-semibold uppercase tracking-[0.12em] text-accent">{RANGE_LABEL}</span>
+                {rangeLine}
+              </button>
             )}
           </div>
         )}
       </div>
-      {show52WeekRange && !embedded && high52 !== null && low52 !== null && high52 >= low52 && (
-        <div className="mx-5 mt-2">
-          <FiftyTwoWeekRange low52={low52} high52={high52} currentPrice={currentPrice} />
-        </div>
-      )}
       <MetricBubble
         open={selectedIndicator !== null}
         label={selectedIndicator?.label ?? ""}
@@ -287,7 +274,7 @@ export function FundamentalsGrid({
           askWarrentAboutMetric({ label: selectedIndicator.label, value: selectedIndicator.value, symbol: stockSymbol, name: stockName });
         }}
       >
-        {selectedIndicator && (
+        {selectedIndicator?.label === RANGE_LABEL ? rangeLine : selectedIndicator && (
           <>
             <div className="flex items-center justify-between gap-3">
               <WheelPrice value={selectedIndicator.value} size="xs" compact scale={2} colorClass="text-text-primary" />
@@ -301,48 +288,38 @@ export function FundamentalsGrid({
   );
 }
 
-/** 52-week range: label, low and high at the ends, a bar, and today's price under the marker. */
-export function FiftyTwoWeekRange({ low52, high52, currentPrice, title = "52W Range" }: { low52: number; high52: number; currentPrice: number; title?: string }) {
+/** 52-week range: low and high at the ends, a bar, and today's price under the marker. Fills its container. */
+function FiftyTwoWeekRange({ low52, high52, currentPrice }: { low52: number; high52: number; currentPrice: number }) {
+  // Low is at the left and high is at the right, like a range scale.
+  const position = high52 === low52 ? 50 : ((currentPrice - low52) / (high52 - low52)) * 100;
+  const clampedPosition = Math.max(0, Math.min(100, position));
+  // One color across the whole bar, inverse: toward red at the 52W high.
+  const color = invertedSentimentColor(clampedPosition);
+  const glow = color.replace("rgb(", "rgba(").replace(")", ", 0.42)");
   return (
-    <div>
-      <p className="mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-accent">{title}</p>
-      {(() => {
-        // Low is at the left and high is at the right, like a range scale.
-        const position = high52 === low52 ? 50 : ((currentPrice - low52) / (high52 - low52)) * 100;
-        const clampedPosition = Math.max(0, Math.min(100, position));
-        // Stock sentiment colors the filled portion from its current score.
-        // Use one color across this full-width range, inverse toward red at 52W high.
-        const color = invertedSentimentColor(clampedPosition);
-        const glow = color.replace("rgb(", "rgba(").replace(")", ", 0.42)");
-        return (
-          <div className="w-full">
-            <div className="mb-3 flex items-center justify-between gap-3 text-xl font-semibold text-text-primary">
-              <span>{formatCurrency(low52)}</span>
-              <span>{formatCurrency(high52)}</span>
-            </div>
-            <div className="relative h-2 w-full rounded-full bg-panel-muted">
-              <div className="h-full w-full rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 10px ${glow}` }} />
-              <span
-                className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
-                style={{ left: `${clampedPosition}%`, backgroundColor: "var(--color-range-marker)" }}
-                aria-label={`Current price ${formatCurrency(currentPrice)}, position ${Math.round(clampedPosition)}% of the 52 week range`}
-                title={`Current price: ${formatCurrency(currentPrice)}`}
-              />
-            </div>
-            <div className="relative mt-2 h-7">
-              <span
-                className="absolute top-0 whitespace-nowrap text-xl font-semibold text-text-primary"
-                style={{
-                  left: `${clampedPosition}%`,
-                  transform: clampedPosition <= 12 ? "translateX(0)" : clampedPosition >= 88 ? "translateX(-100%)" : "translateX(-50%)",
-                }}
-              >
-                {formatCurrency(currentPrice)}
-              </span>
-            </div>
-          </div>
-        );
-      })()}
-    </div>
+    <span className="block w-full">
+      <span className="mb-3 flex items-center justify-between gap-3 text-xl font-semibold text-text-primary">
+        <span>{formatCurrency(low52)}</span>
+        <span>{formatCurrency(high52)}</span>
+      </span>
+      <span className="relative block h-2 w-full rounded-full bg-panel-muted">
+        <span className="block h-full w-full rounded-full" style={{ backgroundColor: color, boxShadow: `0 0 10px ${glow}` }} />
+        <span
+          className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 rounded-full"
+          style={{ left: `${clampedPosition}%`, backgroundColor: "var(--color-range-marker)" }}
+        />
+      </span>
+      <span className="relative mt-2 block h-7">
+        <span
+          className="absolute top-0 whitespace-nowrap text-xl font-semibold text-text-primary"
+          style={{
+            left: `${clampedPosition}%`,
+            transform: clampedPosition <= 12 ? "translateX(0)" : clampedPosition >= 88 ? "translateX(-100%)" : "translateX(-50%)",
+          }}
+        >
+          {formatCurrency(currentPrice)}
+        </span>
+      </span>
+    </span>
   );
 }
