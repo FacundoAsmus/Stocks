@@ -57,10 +57,10 @@ export function MetricBubble({ open, label, onClose, onAsk, children }: {
       <button
         type="button"
         onClick={onAsk}
-        className="ai-aberration h-12 w-full cursor-pointer overflow-hidden rounded-full border border-white/15 bg-accent text-sm font-semibold text-on-accent"
+        className="ai-aberration mx-auto block h-10 cursor-pointer overflow-hidden rounded-full border border-white/15 bg-accent px-5 text-[13px] font-semibold text-on-accent"
       >
-        <span className="inline-flex items-center justify-center gap-2 text-on-accent">
-          <OptionalSvgIcon name="ai" className="h-5 w-5" colorClassName="text-on-accent" />
+        <span className="inline-flex items-center justify-center gap-1.5 text-on-accent">
+          <OptionalSvgIcon name="ai" className="h-4 w-4" colorClassName="text-on-accent" />
           Ask Warrent
         </span>
       </button>

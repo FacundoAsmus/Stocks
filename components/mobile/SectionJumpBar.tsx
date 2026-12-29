@@ -7,6 +7,8 @@ export type JumpSection = { id: string; label: string };
 /** Phone: a row of section names that sticks to the top once you scroll past the chart. */
 export function SectionJumpBar({ sections }: { sections: JumpSection[] }) {
   const [active, setActive] = useState(sections[0]?.id ?? "");
+  const [stuck, setStuck] = useState(false);
+  const stickyRef = useRef<HTMLDivElement>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const ids = sections.map((section) => section.id).join("|");
 
@@ -23,6 +25,27 @@ export function SectionJumpBar({ sections }: { sections: JumpSection[] }) {
     return () => observer.disconnect();
   }, [ids]);
 
+  useEffect(() => {
+    const sticky = stickyRef.current;
+    if (!sticky) return;
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
+      const top = parseFloat(getComputedStyle(sticky).top) || 0;
+      const rect = sticky.getBoundingClientRect();
+      setStuck(rect.top <= top + 1 && rect.bottom > top);
+    };
+    const schedule = () => { frame ||= requestAnimationFrame(measure); };
+    schedule();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, []);
+
   // Keep the active pill in view when the bar itself overflows sideways.
   useEffect(() => {
     // Scroll only the bar sideways. scrollIntoView here would cancel the
@@ -37,12 +60,20 @@ export function SectionJumpBar({ sections }: { sections: JumpSection[] }) {
   }, [active]);
 
   return (
+    // iOS 26+ paints the status bar in the color of whatever sticks to the top,
+    // and keeps that color after it lets go, for as long as the same element
+    // stays visible. So the sticky wrapper is only "visible" while stuck; the
+    // bar inside is always shown and looks the same either way.
     <div
-      ref={barRef}
-      className="no-scrollbar sticky z-40 -mx-2 flex gap-2 overflow-x-auto border-b border-border-subtle bg-background px-3 py-2.5"
-      style={{ top: "env(safe-area-inset-top)" }}
+      ref={stickyRef}
+      data-stuck={stuck || undefined}
+      className="sticky z-40 -mx-2"
+      style={{ top: "env(safe-area-inset-top)", visibility: stuck ? "visible" : "hidden" }}
     >
-      {sections.map((section) => {
+      {/* Adding or removing a fixed element makes Safari check the color again right away. */}
+      {stuck && <span aria-hidden="true" className="pointer-events-none fixed bottom-0 left-0 h-0 w-0" />}
+      <div ref={barRef} className="no-scrollbar visible relative flex gap-2 overflow-x-auto border-b border-border-subtle bg-background px-3 py-2.5">
+        {sections.map((section) => {
         const selected = section.id === active;
         return (
           <button
@@ -60,6 +91,7 @@ export function SectionJumpBar({ sections }: { sections: JumpSection[] }) {
           </button>
         );
       })}
+      </div>
     </div>
   );
 }
