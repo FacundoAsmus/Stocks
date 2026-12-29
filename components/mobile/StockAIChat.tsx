@@ -1,11 +1,12 @@
 "use client";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { motion } from "framer-motion";
 import { Sparkles } from "lucide-react";
 import { Area, ComposedChart, Line, LineChart, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { formatCompact, formatCurrency, formatNumber, formatPercent } from "@/lib/format";
+import { focusWithoutScroll, useBlockPageDrag, useKeyboardInset } from "@/lib/phoneKeyboard";
 import { formatEarningsForAIContext, getNextReport, todayStr } from "@/lib/earnings";
 import { AIStarLoader } from "@/components/AIStarLoader";
 import { OptionalSvgIcon } from "@/components/OptionalSvgIcon";
@@ -61,8 +62,8 @@ const MemoizedChatMessages = memo(function MemoizedChatMessages({
   </>;
 });
 
-function EmptyChatPrompt() {
-  return <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: "24px", textAlign: "center", pointerEvents: "none", transform: "translateY(-80px)" }}>
+function EmptyChatPrompt({ keyboardInset = 0 }: { keyboardInset?: number }) {
+  return <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: "24px", textAlign: "center", pointerEvents: "none", transform: keyboardInset ? `translateY(${-keyboardInset / 2 - 24}px)` : "translateY(-80px)", transition: "transform 0.36s cubic-bezier(0.32,0.72,0,1)" }}>
     <OptionalSvgIcon name="ai" className="h-16 w-16" colorClassName="text-[var(--AI_COLOR)]" color="var(--AI_COLOR)" />
     <p style={{ margin: 0, maxWidth: 360, color: "var(--color-accent)", fontSize: 28, fontWeight: 600, lineHeight: 1.2 }}>What do you want to know buddy?</p>
   </div>;
@@ -1579,10 +1580,6 @@ export function StockAIChat({ stock, currentPrice, sentiment, metrics, compariso
   const isControlled = externalOpen !== undefined;
   const open = isControlled ? externalOpen : internalOpen;
   const [backdropClosing, setBackdropClosing] = useState(false);
-  const mobilePanelRef = useRef<HTMLDivElement>(null);
-  const mobileBackdropRef = useRef<HTMLDivElement>(null);
-  const mobilePillRef = useRef<HTMLDivElement>(null);
-  const savedScrollYRef = useRef<number | null>(null);
   const closeBackdropTimer = useRef<number | null>(null);
   function setOpen(v: boolean) {
     if (closeBackdropTimer.current !== null) window.clearTimeout(closeBackdropTimer.current);
@@ -1681,7 +1678,6 @@ export function StockAIChat({ stock, currentPrice, sentiment, metrics, compariso
     const root = document.documentElement;
     const body = document.body;
     const scrollY = window.scrollY;
-    savedScrollYRef.current = scrollY;
     const previous = { rootOverflow: root.style.overflow, bodyOverflow: body.style.overflow, rootOverscroll: root.style.overscrollBehavior, bodyOverscroll: body.style.overscrollBehavior };
     root.style.overflow = "hidden";
     body.style.overflow = "hidden";
@@ -1694,67 +1690,31 @@ export function StockAIChat({ stock, currentPrice, sentiment, metrics, compariso
       body.style.overscrollBehavior = previous.bodyOverscroll;
       window.scrollTo(0, scrollY);
       requestAnimationFrame(() => window.scrollTo(0, scrollY));
-      savedScrollYRef.current = null;
     };
   }, [open, containerRef]);
 
-  // Sync the phone panel and the morphing pill directly from VisualViewport,
-  // without React renders.
+  // The phone typing bar glides on top of the keyboard, like the search bar.
+  const phoneChatOpen = open && !containerRef && typeof window !== "undefined" && window.innerWidth < 1024;
+  const keyboardInset = useKeyboardInset(phoneChatOpen);
+  useBlockPageDrag(phoneChatOpen);
+
+  // Keep the latest message above the keyboard, unless the reader has scrolled up.
+  const previousInset = useRef(0);
   useEffect(() => {
-    if ((!open && !backdropClosing) || typeof window === "undefined" || window.innerWidth >= 1024 || containerRef) return;
-    const panel = mobilePanelRef.current;
-    if (!panel) return;
-    const vv = window.visualViewport;
-    let raf = 0;
-    let last = { top: Number.NaN, left: Number.NaN, width: Number.NaN, height: Number.NaN };
-    const sync = () => {
-      if (raf) return;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        const current = { top: vv?.offsetTop ?? 0, left: vv?.offsetLeft ?? 0, width: vv?.width ?? window.innerWidth, height: vv?.height ?? window.innerHeight };
-        if (Object.keys(current).every(key => Math.abs(current[key as keyof typeof current] - last[key as keyof typeof last]) < 0.5)) return;
-        const wasKeyboard = panel.dataset.keyboard === "true";
-        last = current;
-        const documentTop = window.scrollY + current.top;
-        panel.style.setProperty("--vvh", `${current.height}px`);
-        panel.style.setProperty("--vvt", `${documentTop}px`);
-        const backdrop = mobileBackdropRef.current;
-        if (backdrop) {
-          backdrop.style.top = `${documentTop}px`;
-          backdrop.style.left = `${current.left}px`;
-          backdrop.style.width = `${current.width}px`;
-          backdrop.style.height = `${current.height}px`;
-        }
-        panel.dataset.keyboard = String(!!vv && window.innerHeight - current.height - current.top > 80);
-        const keyboardInset = Math.max(0, window.innerHeight - current.height - current.top);
-        const pill = mobilePillRef.current;
-        if (pill && open) {
-          pill.style.position = "absolute";
-          pill.style.top = `${documentTop + current.height}px`;
-          pill.style.bottom = "auto";
-          pill.style.transform = open && keyboardInset > 8
-            ? "translateY(calc(-100% - 12px + var(--phone-controls-lower)))"
-            : "translateY(calc(-100% - env(safe-area-inset-bottom) + 0.5rem + var(--phone-controls-lower)))";
-        }
-        if (wasKeyboard && panel.dataset.keyboard === "false" && savedScrollYRef.current !== null) {
-          const savedY = savedScrollYRef.current;
-          requestAnimationFrame(() => window.scrollTo(0, savedY));
-        }
-      });
-    };
-    sync();
-    vv?.addEventListener("resize", sync);
-    vv?.addEventListener("scroll", sync);
-    document.addEventListener("focusin", sync);
-    document.addEventListener("focusout", sync);
-    return () => {
-      vv?.removeEventListener("resize", sync);
-      vv?.removeEventListener("scroll", sync);
-      document.removeEventListener("focusin", sync);
-      document.removeEventListener("focusout", sync);
-      if (raf) cancelAnimationFrame(raf);
-    };
-  }, [open, backdropClosing, containerRef]);
+    const raisedBy = keyboardInset - previousInset.current;
+    previousInset.current = keyboardInset;
+    const list = scrollRef.current;
+    if (!list || raisedBy <= 0) return;
+    const fromEnd = list.scrollHeight - list.scrollTop - list.clientHeight - raisedBy;
+    if (fromEnd < 120) list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+  }, [keyboardInset]);
+
+  function openPhoneChat() {
+    // Focus inside the tap, which is what lets iPhone raise the keyboard along with the bar.
+    // An ongoing conversation opens without it, so there is room to read.
+    flushSync(() => setOpen(true));
+    if (!messages.length) inputRef.current?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
     if (scrollRef.current)
@@ -1762,6 +1722,7 @@ export function StockAIChat({ stock, currentPrice, sentiment, metrics, compariso
   }, [messages, loading, open]);
 
   function handleDismiss() {
+    inputRef.current?.blur();
     setOpen(false);
   }
 
@@ -1853,41 +1814,40 @@ export function StockAIChat({ stock, currentPrice, sentiment, metrics, compariso
   if (containerRef && !isDesktop) return null;
 
   if (!isDesktop && !containerRef) return createPortal(<>
-    {(open || backdropClosing) && <div ref={mobileBackdropRef} aria-hidden="true" onClick={handleDismiss} style={{
-      position: "absolute", top: 0, left: 0, width: "100%", height: "100%", zIndex: 999, background: "transparent",
+    {(open || backdropClosing) && <div aria-hidden="true" onClick={handleDismiss} style={{
+      // Taller than the screen because Safari can pan the page while the keyboard is up.
+      position: "fixed", top: "-50vh", bottom: "-50vh", left: 0, right: 0, zIndex: 999, background: "transparent",
       backdropFilter: "blur(12px)", WebkitBackdropFilter: "blur(12px)",
       opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none", transition: "opacity 0.25s ease",
     }} />}
-    {(open || backdropClosing) && <div ref={mobilePanelRef} className="warrent-ai-mobile-panel" style={{
-      position: "absolute", left: 0, top: "var(--vvt, 0px)", width: "100%", height: "var(--vvh, 100vh)",
+    {(open || backdropClosing) && <div style={{
+      position: "fixed", inset: 0,
       display: "flex", flexDirection: "column", zIndex: 1000,
       boxSizing: "border-box",
       pointerEvents: open ? "auto" : "none",
     }}>
       <div ref={scrollRef} className="ai-chat-messages" style={{
         position: "relative", flex: "1 1 auto", minHeight: 0, overflowY: "auto", overscrollBehavior: "contain", WebkitOverflowScrolling: "touch", touchAction: "pan-y",
-        display: "flex", flexDirection: "column", justifyContent: "flex-start", gap: 24, padding: "calc(env(safe-area-inset-top) + 0.75rem) 14px 112px", boxSizing: "border-box",
+        display: "flex", flexDirection: "column", justifyContent: "flex-start", gap: 24, padding: `calc(env(safe-area-inset-top) + 0.75rem) 14px ${112 + keyboardInset}px`, boxSizing: "border-box",
         opacity: open ? 1 : 0, transition: "opacity 0.2s ease", transitionDelay: open ? "0.32s" : "0s",
       }} onClick={onEmptyAreaClick} onWheel={event => event.stopPropagation()} onTouchStart={onEmptyAreaTouchStart} onTouchEnd={onEmptyAreaTouchEnd}>
-        {messages.length === 0 && !loading && !serverError && <EmptyChatPrompt />}
+        {messages.length === 0 && !loading && !serverError && <EmptyChatPrompt keyboardInset={keyboardInset} />}
         <MemoizedChatMessages messages={messages} graphCtx={graphCtx} textColor={textColor} loading={loading} serverError={serverError} markDone={markDone} />
       </div>
     </div>}
-    {(!hideTrigger || open || backdropClosing) && <div ref={mobilePillRef} data-stock-floating className={`smoked-glass-surface ${open ? "absolute" : "fixed"} z-[1002] overflow-hidden rounded-full border border-white/15 text-accent${open ? " ai-typing-bar" : " ai-aberration"}`} style={{
-      position: open ? "absolute" : "fixed",
+    {(!hideTrigger || open || backdropClosing) && <div data-stock-floating className={`smoked-glass-surface fixed z-[1002] overflow-hidden rounded-full border border-white/15 text-accent${open ? " ai-typing-bar" : " ai-aberration"}`} style={{
       // Closed: a centered "Ask Warrent" pill. Open: it widens into the input bar.
       right: open ? "1rem" : "calc(50vw - 4.125rem)",
-      top: open ? 0 : "auto",
-      bottom: open ? "auto" : "calc(env(safe-area-inset-bottom) - 0.5rem - var(--phone-controls-lower))",
-      transform: open ? "translateY(calc(-100% - env(safe-area-inset-bottom) + 0.5rem + var(--phone-controls-lower)))" : "none",
+      bottom: "calc(env(safe-area-inset-bottom) - 0.5rem - var(--phone-controls-lower))",
+      transform: keyboardInset ? `translateY(calc(env(safe-area-inset-bottom) - 0.5rem - ${keyboardInset + 12}px))` : "translateY(0)",
       width: open ? "calc(100vw - 2rem)" : "8.25rem", height: open ? "3.5rem" : "3rem", background: chatControlGlass,
       backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)",
       boxShadow: "0 24px 60px rgba(0,0,0,0.24), 0 5px 18px rgba(0,0,0,0.12), inset 0 0 16px rgba(0,0,0,0.18)",
-      transition: "width 0.32s cubic-bezier(0.2,0,0,1), right 0.32s cubic-bezier(0.2,0,0,1), height 0.32s cubic-bezier(0.2,0,0,1)",
+      transition: ["transform", "width", "right", "height"].map((property) => `${property} 0.36s cubic-bezier(0.32,0.72,0,1)`).join(", "),
     }}>
-      <button onClick={() => setOpen(true)} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: open ? 0 : 1, pointerEvents: open || backdropClosing ? "none" : "auto", transition: "opacity 0.16s ease", gap: 6, fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap" }}><OptionalSvgIcon name="ai" className="h-5 w-5" />Ask Warrent</button>
+      <button onClick={openPhoneChat} style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", opacity: open ? 0 : 1, pointerEvents: open || backdropClosing ? "none" : "auto", transition: "opacity 0.16s ease", gap: 6, fontSize: 14.5, fontWeight: 600, whiteSpace: "nowrap" }}><OptionalSvgIcon name="ai" className="h-5 w-5" />Ask Warrent</button>
       <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", gap: 8, padding: "0 8px 0 20px", opacity: open ? 1 : 0, pointerEvents: open ? "auto" : "none", transition: "opacity 0.22s ease", transitionDelay: open ? "0.14s" : "0s" }}>
-        <input ref={inputRef} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} placeholder={`Ask about ${stock.symbol}…`} className="text-accent placeholder:text-text-muted" style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", fontSize: 16, color: textColor, caretColor: "var(--color-accent)" }} />
+        <input ref={inputRef} onTouchEnd={focusWithoutScroll} value={input} onChange={e => setInput(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} placeholder={`Ask about ${stock.symbol}…`} className="text-accent placeholder:text-text-muted" style={{ flex: 1, minWidth: 0, background: "transparent", border: "none", outline: "none", fontSize: 16, color: textColor, caretColor: "var(--color-accent)" }} />
         {input.trim() ? <button onClick={() => { void sendMessage(); }} disabled={loading} className="ai-send-button-glow" style={{ flexShrink: 0, height: 38, width: 38, borderRadius: "50%", backgroundColor: !loading ? "var(--color-accent)" : "rgb(var(--accent-rgb) / 0.18)", color: !loading ? "var(--color-on-accent)" : "rgb(var(--accent-rgb) / 0.35)", display: "flex", alignItems: "center", justifyContent: "center", border: "none" }}><OptionalSvgIcon name="send" className="h-4 w-4" colorClassName="text-on-accent" /></button> : <GlossyIconButton aria-label="Close chat" onClick={handleDismiss} size={38}><GlossyCloseIcon /></GlossyIconButton>}
       </div>
     </div>}

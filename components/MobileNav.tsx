@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 
 import { cn } from "@/lib/utils";
 import { SECTOR_ETFS } from "@/lib/etfs";
+import { focusWithoutScroll, useBlockPageDrag, useKeyboardInset } from "@/lib/phoneKeyboard";
 import { snapshotPage, type PageSnapshot } from "@/lib/pageSnapshot";
 import { StockLogo } from "@/components/StockLogo";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
@@ -207,7 +208,8 @@ export function MobileNav() {
   const [searchResults, setSearchResults] = useState<Array<{ symbol: string; name: string }>>([]);
   const [searchLogos, setSearchLogos] = useState<Record<string, string>>({});
   const [searchLoading, setSearchLoading] = useState(false);
-  const [visualViewport, setVisualViewport] = useState({ top: 0, left: 0, width: 0, height: 0 });
+  const keyboardInset = useKeyboardInset(searchOpen);
+  useBlockPageDrag(searchOpen);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const searchClearTimer = useRef<number | undefined>(undefined);
   const snapshotHostRef = useRef<HTMLDivElement>(null);
@@ -242,25 +244,6 @@ export function MobileNav() {
     return () => {
       body.style.overflow = body.style.position = body.style.top = body.style.left = body.style.right = "";
       window.scrollTo(0, savedScroll);
-    };
-  }, [searchOpen]);
-
-  useEffect(() => {
-    if (!searchOpen) return;
-    const updateViewport = () => {
-      const vv = window.visualViewport;
-      setVisualViewport(vv
-        ? { top: vv.offsetTop, left: vv.offsetLeft, width: vv.width, height: vv.height }
-        : { top: 0, left: 0, width: window.innerWidth, height: window.innerHeight });
-    };
-    updateViewport();
-    window.visualViewport?.addEventListener("resize", updateViewport);
-    window.visualViewport?.addEventListener("scroll", updateViewport);
-    window.addEventListener("resize", updateViewport);
-    return () => {
-      window.visualViewport?.removeEventListener("resize", updateViewport);
-      window.visualViewport?.removeEventListener("scroll", updateViewport);
-      window.removeEventListener("resize", updateViewport);
     };
   }, [searchOpen]);
 
@@ -308,10 +291,8 @@ export function MobileNav() {
 
   const activeIndex = activePill === "market" ? 0 : activePill === "watchlist" ? 1 : activePill === "conversations" ? 3 : 4;
   const BUBBLE_SIZE = "3.6rem";
-  const viewportHeight = visualViewport.height || (typeof window !== "undefined" ? window.innerHeight : 0);
-  const keyboardInset = Math.max(0, (typeof window !== "undefined" ? window.innerHeight : 0) - viewportHeight - visualViewport.top);
   // Rides on top of the keyboard. Moved with transform, so it glides instead of jumping.
-  const searchLift = searchOpen && keyboardInset > 8
+  const searchLift = keyboardInset > 0
     ? `translateY(calc(max(env(safe-area-inset-bottom) - 1rem, 0px) + var(--phone-controls-lower) - ${keyboardInset + 12}px))`
     : "translateY(0)";
 
@@ -360,7 +341,7 @@ export function MobileNav() {
       <div ref={snapshotHostRef} className="lg:hidden" />
       <div className="phone-search-backdrop fixed inset-x-0 z-[1000] lg:hidden" data-open={searchOpen} onClick={closeSearch} aria-hidden="true" />
       {(searchLoading || searchResults.length > 0 || searchQuery.trim()) && (
-        <div data-open={searchOpen} className="phone-search-results smoked-glass-surface fixed z-[1001] max-h-[55vh] w-[calc(100vw-2rem)] overflow-y-auto rounded-3xl border border-white/25 lg:hidden" style={{ right: "1rem", "--search-lift": searchLift, bottom: "calc(max(env(safe-area-inset-bottom) - 1rem, 0px) + 3.6rem + 0.75rem)", display: "flex", flexDirection: "column-reverse", background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" } as CSSProperties}>
+        <div data-open={searchOpen} className="phone-search-results smoked-glass-surface fixed z-[1001] w-[calc(100vw-2rem)] overflow-y-auto rounded-3xl border border-white/25 lg:hidden" style={{ right: "1rem", "--search-lift": searchLift, maxHeight: `min(55vh, calc(100dvh - ${keyboardInset}px - env(safe-area-inset-top) - 6.5rem))`, bottom: "calc(max(env(safe-area-inset-bottom) - 1rem, 0px) + 3.6rem + 0.75rem)", display: "flex", flexDirection: "column-reverse", background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" } as CSSProperties}>
           {searchLoading && <p className="px-4 py-3 text-sm text-text-muted">Searching…</p>}
           {!searchLoading && searchQuery.trim() && !searchResults.length && <p className="px-4 py-3 text-sm text-text-muted">No results for “{searchQuery}”</p>}
           {!searchLoading && searchResults.map(result => (
@@ -417,7 +398,7 @@ export function MobileNav() {
             <OptionalSvgIcon name="profile" selected={activeIndex === 4} className={activeIndex === 4 ? "h-6 w-6" : "h-5 w-5"} colorClassName="text-[var(--phone-menu-icon)]" />
           </button>
           <div inert={!searchOpen} className="phone-menu-search-input absolute inset-0 z-20 flex items-center gap-2 px-2">
-            <input ref={searchInputRef} value={searchQuery} onChange={event => setSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && searchResults[0]) openStock(searchResults[0].symbol); }} placeholder="Search stocks…" className="min-w-0 flex-1 bg-transparent px-3 text-base text-text-primary outline-none placeholder:text-text-muted" style={{ fontSize: 16, caretColor: "var(--color-accent)" }} />
+            <input ref={searchInputRef} onTouchEnd={focusWithoutScroll} value={searchQuery} onChange={event => setSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && searchResults[0]) openStock(searchResults[0].symbol); }} placeholder="Search stocks…" className="min-w-0 flex-1 bg-transparent px-3 text-base text-text-primary outline-none placeholder:text-text-muted" style={{ fontSize: 16, caretColor: "var(--color-accent)" }} />
             <button type="button" aria-label="Close search" onClick={closeSearch} className="phone-menu-close"><OptionalSvgIcon name="close" className="h-5 w-5" color="var(--phone-menu-close-icon)" /></button>
           </div>
         </div>
