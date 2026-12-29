@@ -25,8 +25,6 @@ export function FundamentalsSection({
   isEtf,
   compact = false,
   wide = false,
-  hide52WeekRows = false,
-  excludeLabels,
   id,
 }: {
   symbol: string;
@@ -39,9 +37,6 @@ export function FundamentalsSection({
   compact?: boolean;
   /** PC: Valuation tab in two columns. */
   wide?: boolean;
-  /** Phone shows the 52W range with the price stats instead. */
-  hide52WeekRows?: boolean;
-  excludeLabels?: string[];
   id?: string;
 }) {
   const [tab, setTab] = useState<Tab>("valuation");
@@ -116,10 +111,8 @@ export function FundamentalsSection({
           stockSymbol={symbol}
           stockName={name}
           isEtf={isEtf}
-          show52WeekRange={hide52WeekRows}
           embedded
           wide={wide}
-          excludeLabels={excludeLabels}
         />
       ) : (
         <FilingIndicators

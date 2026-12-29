@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 
 import { AddToWatchlistButton } from "@/components/AddToWatchlistButton";
 import { FundamentalsSection } from "@/components/FundamentalsSection";
-import { PriceStats } from "@/components/PriceStats";
 import { WallStreetSection } from "@/components/WallStreetSection";
 import { SectionJumpBar } from "@/components/mobile/SectionJumpBar";
 import { MarketSentiment } from "@/components/MarketSentiment";
@@ -244,9 +243,6 @@ export function MobileStockPage(props: MobileStockPageProps) {
           ]} />
           <div id="stock-overview" className={SECTION_SCROLL_MARGIN}>
             <MarketSentiment score={sentiment.score} drivers={sentiment.drivers} compact />
-            <div className="mt-4">
-              <PriceStats quote={stock.quote} metrics={metrics} currentPrice={currentPrice} />
-            </div>
           </div>
 
           {(stock.news.length > 0 || stock.newsUnavailable) && (
@@ -285,8 +281,6 @@ export function MobileStockPage(props: MobileStockPageProps) {
               currentPrice={currentPrice}
               isEtf={isEtf}
               compact
-              hide52WeekRows
-              excludeLabels={["Average Volume", "Beta"]}
             />
           </div>
 
