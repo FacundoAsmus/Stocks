@@ -902,6 +902,17 @@ input {
 }
 
 .no-scrollbar::-webkit-scrollbar { display: none; }
+/* Holding a finger on a chart reads its price; it must not select the text
+   around it. Mouse users can still copy the price. */
+@media (pointer: coarse) {
+  .chart-hold-area, .chart-hold-area * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .chart-hold-area :is(input, textarea) { -webkit-user-select: text; user-select: text; }
+}
+
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 /* Keep AI chat fully scrollable without exposing a native scrollbar. */

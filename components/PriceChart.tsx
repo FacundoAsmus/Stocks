@@ -1408,6 +1408,8 @@ export function PriceChart({
   // dataRef always holds the latest data so touch handlers (attached once) can read it
   const dataRef = useRef<CandlePoint[]>([]);
   useEffect(() => { dataRef.current = data; }, [data]);
+  const drawingPlacementRef = useRef(false);
+  useEffect(() => { drawingPlacementRef.current = anyDrawingPlacementActive; }, [anyDrawingPlacementActive]);
 
   // Keep chart touch tracking local to the active gesture. Page scrolling is
   // prevented by touch-action on the chart itself rather than a global
@@ -1520,6 +1522,10 @@ export function PriceChart({
     }
 
     const onTouchStart = (e: TouchEvent) => {
+      // A finger held still would otherwise start iOS text selection. Buttons
+      // and drawing tools still need their tap.
+      const onControl = (e.target as Element).closest("button, input, textarea, select, a, [role='button'], [data-drawing-hit]");
+      if (e.cancelable && !onControl && !drawingPlacementRef.current) e.preventDefault();
       setIsTouching(true);
       updateFromClientX(e.touches[0].clientX);
 
@@ -1531,7 +1537,7 @@ export function PriceChart({
       document.addEventListener("visibilitychange", onVisibilityChange);
     };
 
-    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchstart", onTouchStart, { passive: false });
 
     return () => {
       el.removeEventListener("touchstart", onTouchStart);
@@ -1571,7 +1577,7 @@ export function PriceChart({
   }
 
   return (
-    <div>
+    <div className="chart-hold-area">
       {/* ── Price header — indented to align with name when priceIndent is set ── */}
       <div className="mb-6 price-block-fade" style={{ ...(priceIndent ? { paddingLeft: priceIndent } : {}), opacity: priceVisible && (!holdPriceUntilChartReady || !chartLoading || visibleChartSymbolRef.current === symbol) ? 1 : 0, transition: "opacity 0.18s ease", WebkitTransition: "opacity 0.18s ease" }}>
         <div className={cn("flex gap-3", centerPriceHeaderReadouts ? "items-center" : "items-end")}>
