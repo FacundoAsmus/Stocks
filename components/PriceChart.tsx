@@ -47,11 +47,22 @@ const MA_COLORS: Record<number, string> = {
 };
 
 const MAX_VOLUME_BARS = 240;
-const PRICE_CHART_DATA_CACHE = new Map<string, CandlePoint[]>();
+const PRICE_CHART_DATA_CACHE = new Map<string, { data: CandlePoint[]; savedAt: number }>();
+// An older saved graph can differ visibly from the real one, so a stock opened
+// after this long waits for fresh prices and draws once.
+const CACHED_CHART_MAX_AGE_MS = 10 * 60 * 1000;
+// Fresh prices that arrive this soon after a graph appeared slip into the line
+// already on screen. Later ones redraw it, so the update is noticed.
+const QUIET_UPDATE_WINDOW_MS = 30 * 1000;
+
+function readCachedChartData(key: string): CandlePoint[] {
+  const cached = PRICE_CHART_DATA_CACHE.get(key);
+  return cached && Date.now() - cached.savedAt < CACHED_CHART_MAX_AGE_MS ? cached.data : [];
+}
 
 function cachePriceChartData(key: string, data: CandlePoint[]) {
   PRICE_CHART_DATA_CACHE.delete(key);
-  PRICE_CHART_DATA_CACHE.set(key, data);
+  PRICE_CHART_DATA_CACHE.set(key, { data, savedAt: Date.now() });
   while (PRICE_CHART_DATA_CACHE.size > 16) {
     const oldestKey = PRICE_CHART_DATA_CACHE.keys().next().value;
     if (oldestKey === undefined) break;
@@ -693,13 +704,18 @@ export function PriceChart({
   centerPriceHeaderReadouts?: boolean;
 }) {
   const initialSeriesKey = `${symbol}:${initialPeriod}`;
-  const initialCachedData = PRICE_CHART_DATA_CACHE.get(initialSeriesKey) ?? [];
+  const [initialCachedData] = useState(() => readCachedChartData(initialSeriesKey));
   const [period, setPeriod]           = useState<ChartPeriod>(initialPeriod);
   const [hoveredPeriod, setHoveredPeriod] = useState<ChartPeriod | null>(null);
   const [chartKey, setChartKey]       = useState(0);
   const [data, setData]               = useState<CandlePoint[]>(initialCachedData);
   const [chartDataSeriesKey, setChartDataSeriesKey] = useState(initialCachedData.length > 1 ? initialSeriesKey : "");
   const chartDataSeriesKeyRef = useRef(initialCachedData.length > 1 ? initialSeriesKey : "");
+  // When the graph now on screen first appeared; null until one has.
+  const seriesShownAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (chartDataSeriesKeyRef.current) seriesShownAtRef.current ??= Date.now();
+  }, []);
   const [isLoading, setIsLoading]     = useState(true);
   const [loadedChartKey, setLoadedChartKey] = useState<string | null>(null);
   const [error, setError]             = useState<string | null>(null);
@@ -963,10 +979,13 @@ export function PriceChart({
         cachePriceChartData(seriesKey, period === "1D" && previousClose && previousClose > 0 && candles.length > 0
           ? [{ date: "prev", time: candles[0].time - 1, close: previousClose }, ...candles]
           : candles);
+        const sameSeries = chartDataSeriesKeyRef.current === seriesKey;
+        const updateQuietly = sameSeries && seriesShownAtRef.current !== null && Date.now() - seriesShownAtRef.current < QUIET_UPDATE_WINDOW_MS;
+        if (!sameSeries) seriesShownAtRef.current = Date.now();
         chartDataSeriesKeyRef.current = seriesKey;
         setChartDataSeriesKey(seriesKey);
         setLoadedChartKey(requestKey);
-        setChartKey((key) => key + 1);
+        if (!updateQuietly) setChartKey((key) => key + 1);
         visibleChartSymbolRef.current = symbol;
         if (holdPriceUntilChartReady) setPriceVisible(true);
         // Small delay so digits have settled before fading back in
