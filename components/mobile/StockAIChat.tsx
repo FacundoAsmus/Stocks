@@ -1873,7 +1873,7 @@ export function StockAIChat({ stock, currentPrice, sentiment, metrics, compariso
         <MemoizedChatMessages messages={messages} graphCtx={graphCtx} textColor={textColor} loading={loading} serverError={serverError} markDone={markDone} />
       </div>
     </div>}
-    {(!hideTrigger || open || backdropClosing) && <div ref={mobilePillRef} className={`smoked-glass-surface ${open ? "absolute" : "fixed"} z-[1002] overflow-hidden rounded-full border border-white/15 text-accent${open ? " ai-typing-bar" : " ai-aberration"}`} style={{
+    {(!hideTrigger || open || backdropClosing) && <div ref={mobilePillRef} data-stock-floating className={`smoked-glass-surface ${open ? "absolute" : "fixed"} z-[1002] overflow-hidden rounded-full border border-white/15 text-accent${open ? " ai-typing-bar" : " ai-aberration"}`} style={{
       position: open ? "absolute" : "fixed",
       // Closed: a centered "Ask Warrent" pill. Open: it widens into the input bar.
       right: open ? "1rem" : "calc(50vw - 4.125rem)",

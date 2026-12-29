@@ -128,8 +128,7 @@ html.light-mode {
 }
 .phone-menu-icon {
   color: var(--phone-menu-icon);
-  transform: translateY(0);
-  transition: transform 480ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 320ms cubic-bezier(0.32, 0.72, 0, 1), opacity 200ms ease 60ms;
 }
 .market-open-beat {
   border: 1.5px solid var(--color-positive);
@@ -141,7 +140,44 @@ html.light-mode {
   100% { transform: scale(4.5); opacity: 0; }
 }
 .phone-menu-bar[data-search-open="true"] .phone-menu-icon {
-  transform: translateY(-110%);
+  opacity: 0;
+  transform: scale(0.8);
+  pointer-events: none;
+  transition: transform 220ms ease, opacity 120ms ease;
+}
+/* Same curve and pace as the iPhone keyboard, so bar and keys move together. */
+.phone-menu { transition: transform 360ms cubic-bezier(0.32, 0.72, 0, 1); }
+/* Taller than the screen because Safari can pan the page while the keyboard is up. */
+.phone-search-backdrop {
+  top: -50vh;
+  bottom: -50vh;
+  opacity: 0;
+  visibility: hidden;
+  -webkit-backdrop-filter: blur(3px) brightness(0.97);
+  backdrop-filter: blur(3px) brightness(0.97);
+  transition: opacity 240ms ease, visibility 0s 240ms;
+}
+.phone-search-backdrop[data-open="true"] {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 240ms ease;
+}
+.phone-search-results {
+  opacity: 0;
+  pointer-events: none;
+  transform: var(--search-lift) translateY(10px);
+  transition: transform 360ms cubic-bezier(0.32, 0.72, 0, 1), opacity 180ms ease;
+}
+.phone-search-results[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: var(--search-lift);
+}
+@starting-style {
+  .phone-search-results[data-open="true"] {
+    opacity: 0;
+    transform: var(--search-lift) translateY(10px);
+  }
 }
 
 .neon-home-image {
@@ -185,13 +221,15 @@ header[data-home-landing="true"] {
 }
 .phone-menu-search-input {
   opacity: 0;
+  transform: translateX(16px);
   pointer-events: none;
-  transition: opacity 160ms ease;
+  transition: transform 220ms ease, opacity 120ms ease;
 }
 .phone-menu-bar[data-search-open="true"] .phone-menu-search-input {
   opacity: 1;
+  transform: none;
   pointer-events: auto;
-  transition-delay: 320ms;
+  transition: transform 360ms cubic-bezier(0.32, 0.72, 0, 1) 40ms, opacity 200ms ease 60ms;
 }
 .phone-menu-close {
   display: grid;
@@ -1015,42 +1053,22 @@ html.light-mode .search-results-glass { background: rgb(var(--white-rgb) / 0.78)
 /* Keep the chosen item distinct without leaving the neutral white palette. */
 html.light-mode .watchlist-list-selected { background-color: #d9d9dc !important; }
 
-/* ─── Mobile page slide transitions ─────────────────────────────────────── */
-/* Slide the CURRENT page out — the loading skeleton will slide in with it  */
-@keyframes slideOutLeft {
-  from { transform: translateX(0);    opacity: 1; }
-  to   { transform: translateX(-40%); opacity: 0; }
+/* ─── Phone page transitions ────────────────────────────────────────────── */
+/* A still copy of the page being left (lib/pageSnapshot.ts). The transform
+   makes it the anchor for anything `fixed` inside the copy. */
+.page-snapshot {
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  overflow: hidden;
+  background: var(--color-background);
+  transform: translateZ(0);
+  will-change: transform, opacity;
+  pointer-events: none;
 }
-@keyframes slideOutRight {
-  from { transform: translateX(0);   opacity: 1; }
-  to   { transform: translateX(40%); opacity: 0; }
-}
-/* New page / loading screen slides IN from the opposite side */
-@keyframes slideInFromRight {
-  from { transform: translateX(40%); opacity: 0; }
-  to   { transform: translateX(0);   opacity: 1; }
-}
-@keyframes slideInFromLeft {
-  from { transform: translateX(-40%); opacity: 0; }
-  to   { transform: translateX(0);    opacity: 1; }
-}
-
-main.page-slide-left,
-.page-slide-left {
-  animation: slideOutLeft 260ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-main.page-slide-right,
-.page-slide-right {
-  animation: slideOutRight 260ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-main.page-enter-left,
-.page-enter-left {
-  animation: slideInFromRight 220ms cubic-bezier(0.2, 0, 0, 1) both;
-}
-main.page-enter-right,
-.page-enter-right {
-  animation: slideInFromLeft 220ms cubic-bezier(0.2, 0, 0, 1) both;
-}
+.page-snapshot__scroller { height: 100%; overflow: hidden; }
+/* The copy must not replay entrance animations. */
+.page-snapshot * { animation: none !important; transition: none !important; }
 
 /* Phone stock route transition card. The page underneath uses the same frame. */
 @keyframes stock-sheet-rise {
@@ -1070,23 +1088,28 @@ main.page-enter-right,
   to { opacity: 0; }
 }
 .stock-sheet-card[data-phase="entering"] {
-  animation: stock-sheet-rise 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stock-sheet-rise 440ms cubic-bezier(0.32, 0.72, 0, 1) both;
   will-change: transform;
 }
 .stock-sheet-card[data-phase="entered"] { transform: translateY(0); }
 .stock-sheet-card[data-phase="fading"] {
   opacity: 0;
-  transition: opacity 150ms ease-out;
+  transition: opacity 220ms ease;
   will-change: opacity;
 }
 .stock-sheet-card[data-phase="exiting"] {
-  animation: stock-sheet-sink 520ms cubic-bezier(0.4, 0, 0.2, 1) both;
+  animation: stock-sheet-sink 400ms cubic-bezier(0.32, 0.72, 0, 1) both;
   will-change: transform;
 }
 .stock-sheet-underlay { pointer-events: none; }
+.stock-sheet-dim { background: rgba(0,0,0,0.5); }
+.stock-sheet-dim[data-phase="entering"] { animation: stock-sheet-fade-in 440ms ease both; }
+.stock-sheet-dim[data-phase="exiting"] { animation: stock-sheet-fade-out 400ms ease both; pointer-events: none; }
+.stock-sheet-card[data-phase="exiting"], .stock-sheet-card[data-phase="fading"] { pointer-events: none; }
+.stock-sheet-card .page-snapshot { position: absolute; }
+.stock-sheet-card .page-snapshot .stock-page-real-frame { border-color: transparent; box-shadow: none; }
 html[data-stock-sheet] .phone-stock-loading-fallback { display: none; }
 .stock-page-real-frame { box-sizing: border-box; }
-html[data-stock-sheet] [data-stock-top-controls] { visibility: hidden !important; }
 @media (min-width: 1024px) {
   .stock-sheet-card { display: none; }
 }

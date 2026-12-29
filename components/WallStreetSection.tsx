@@ -323,11 +323,7 @@ function EpsChart({ earnings }: { earnings: EarningsEvent[] }) {
             {points.map((p, i) => (
               <g key={p.event.date}>
                 {p.event.epsEstimate !== null && (
-                  <>
-                    {/* The gap between expected and reported is the beat or miss. */}
-                    {!p.estimate && <line x1={x(i)} x2={x(i)} y1={y(p.event.epsEstimate)} y2={y(p.value)} stroke={tone(p.event)} strokeWidth={6} strokeOpacity={0.45} />}
-                    <circle cx={x(i)} cy={y(p.event.epsEstimate)} r={p.estimate && i === shownIndex ? 5.5 : 3.5} fill="var(--color-background)" className="stroke-text-muted" strokeWidth={2} />
-                  </>
+                  <circle cx={x(i)} cy={y(p.event.epsEstimate)} r={p.estimate && i === shownIndex ? 5.5 : 3.5} fill="var(--color-background)" className="stroke-text-muted" strokeWidth={2} />
                 )}
                 {!p.estimate && <circle cx={x(i)} cy={y(p.value)} r={i === shownIndex ? 5.5 : 4} fill={tone(p.event)} />}
                 <text x={x(i)} y={height - 10} textAnchor="middle" className="fill-text-muted" fontSize="11" fontWeight="600">

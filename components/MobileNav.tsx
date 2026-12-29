@@ -1,10 +1,13 @@
 "use client";
 
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
+import { flushSync } from "react-dom";
 
 import { cn } from "@/lib/utils";
 import { SECTOR_ETFS } from "@/lib/etfs";
+import { snapshotPage, type PageSnapshot } from "@/lib/pageSnapshot";
 import { StockLogo } from "@/components/StockLogo";
 import { GlossyCloseIcon, GlossyIconButton } from "@/components/GlossyIconButton";
 import { Bubble } from "@/components/Bubble";
@@ -176,22 +179,20 @@ function MobileSettingsContent({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Slide helpers ────────────────────────────────────────────────────────
-const SLIDE_DURATION = 260;
+// ─── Tab switching ────────────────────────────────────────────────────────
+const TAB_PATHS = ["/", "/watchlist", "/conversations", "/profile"] as const;
+type TabPath = typeof TAB_PATHS[number];
+const SEARCH_CLOSE_MS = 240;
 
-function slideAndNavigate(
-  router: ReturnType<typeof useRouter>,
-  href: "/" | "/watchlist",
-  exitClass: "page-slide-left" | "page-slide-right",
-) {
-  const main = document.querySelector("main");
-  if (!main) { router.push(href); return; }
-  main.classList.remove("page-slide-left", "page-slide-right", "page-enter-left", "page-enter-right");
-  main.classList.add(exitClass);
-  setTimeout(() => {
-    router.push(href);
-    setTimeout(() => main.classList.remove(exitClass), 100);
-  }, SLIDE_DURATION - 20);
+/** Glides the new tab in over ~40px while a copy of the old one fades out on top. */
+function animateTabChange(main: HTMLElement, host: HTMLElement, snapshot: PageSnapshot, direction: 1 | -1) {
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const shift = still ? 0 : 40 * direction;
+  snapshot.mount(host);
+  snapshot.layer
+    .animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: `translateX(${-shift}px)` }], { duration: 200, easing: "cubic-bezier(0.3, 0, 0.6, 1)", fill: "forwards" })
+    .finished.then(() => snapshot.layer.remove(), () => undefined);
+  main.animate([{ transform: `translateX(${shift}px)` }, { transform: "none" }], { duration: 360, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
 }
 
 // ─── Main MobileNav ───────────────────────────────────────────────────────
@@ -208,18 +209,28 @@ export function MobileNav() {
   const [searchLoading, setSearchLoading] = useState(false);
   const [visualViewport, setVisualViewport] = useState({ top: 0, left: 0, width: 0, height: 0 });
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const searchClearTimer = useRef<number | undefined>(undefined);
+  const snapshotHostRef = useRef<HTMLDivElement>(null);
+  const leavingTab = useRef<{ snapshot: PageSnapshot; direction: 1 | -1; to: TabPath } | null>(null);
+
+  // Load every tab up front, so a tap has nothing left to wait for.
+  useEffect(() => { TAB_PATHS.forEach((path) => router.prefetch(path)); }, [router]);
+
+  // Runs in the same frame the new tab appears, so the old one never shows again.
+  useLayoutEffect(() => {
+    const leaving = leavingTab.current;
+    leavingTab.current = null;
+    const main = document.querySelector("main");
+    if (!leaving || leaving.to !== pathname || !main || !snapshotHostRef.current) return;
+    animateTabChange(main, snapshotHostRef.current, leaving.snapshot, leaving.direction);
+  }, [pathname]);
 
   useEffect(() => {
     setActivePill(pathname === "/watchlist" ? "watchlist" : pathname === "/conversations" ? "conversations" : pathname === "/profile" ? "profile" : "market");
   }, [pathname]);
 
-  useEffect(() => {
-    const openSearch = () => setSearchOpen(true);
-    window.addEventListener("open-phone-stock-search", openSearch);
-    return () => window.removeEventListener("open-phone-stock-search", openSearch);
-  }, []);
-
-  useEffect(() => {
+  // Layout effect: the page must be pinned before the input takes focus, or Safari scrolls it.
+  useLayoutEffect(() => {
     if (!searchOpen) return;
     const savedScroll = window.scrollY;
     const body = document.body;
@@ -228,9 +239,7 @@ export function MobileNav() {
     body.style.top = `-${savedScroll}px`;
     body.style.left = "0";
     body.style.right = "0";
-    const focusTimer = window.setTimeout(() => searchInputRef.current?.focus(), 480);
     return () => {
-      window.clearTimeout(focusTimer);
       body.style.overflow = body.style.position = body.style.top = body.style.left = body.style.right = "";
       window.scrollTo(0, savedScroll);
     };
@@ -301,15 +310,28 @@ export function MobileNav() {
   const BUBBLE_SIZE = "3.6rem";
   const viewportHeight = visualViewport.height || (typeof window !== "undefined" ? window.innerHeight : 0);
   const keyboardInset = Math.max(0, (typeof window !== "undefined" ? window.innerHeight : 0) - viewportHeight - visualViewport.top);
-  const searchBottom = searchOpen && keyboardInset > 8
-    ? `calc(${keyboardInset + 12}px - var(--phone-controls-lower))`
-    : "calc(env(safe-area-inset-bottom) - 0.5rem - var(--phone-controls-lower))";
+  // Rides on top of the keyboard. Moved with transform, so it glides instead of jumping.
+  const searchLift = searchOpen && keyboardInset > 8
+    ? `translateY(calc(max(env(safe-area-inset-bottom) - 1rem, 0px) + var(--phone-controls-lower) - ${keyboardInset + 12}px))`
+    : "translateY(0)";
+
+  function openSearch() {
+    window.clearTimeout(searchClearTimer.current);
+    // Focus inside the tap itself: that is what lets iPhone raise the keyboard along with the bar.
+    flushSync(() => setSearchOpen(true));
+    searchInputRef.current?.focus({ preventScroll: true });
+  }
 
   function closeSearch() {
+    searchInputRef.current?.blur();
     setSearchOpen(false);
-    setSearchQuery("");
-    setSearchResults([]);
-    setSearchLogos({});
+    // Leave the text and results in place while they fade out.
+    window.clearTimeout(searchClearTimer.current);
+    searchClearTimer.current = window.setTimeout(() => {
+      setSearchQuery("");
+      setSearchResults([]);
+      setSearchLogos({});
+    }, SEARCH_CLOSE_MS);
   }
 
   function openStock(symbol: string) {
@@ -320,26 +342,25 @@ export function MobileNav() {
     router.push(`/stock/${symbol}`);
   }
 
-  function navigateTo(href: "/" | "/watchlist" | "/conversations" | "/profile") {
-    const alreadyThere = pathname === href;
-    if (alreadyThere) return;
+  function navigateTo(href: TabPath) {
+    if (pathname === href) return;
     setActivePill(href === "/" ? "market" : href === "/watchlist" ? "watchlist" : href === "/conversations" ? "conversations" : "profile");
-    const returningToWatchlist = href === "/watchlist" && (pathname === "/conversations" || pathname === "/profile");
-    const exitClass = href === "/" || returningToWatchlist ? "page-slide-right" : "page-slide-left";
     const main = document.querySelector("main");
-    if (!main) { router.push(href); return; }
-    main.classList.remove("page-slide-left", "page-slide-right", "page-enter-left", "page-enter-right");
-    main.classList.add(exitClass);
-    setTimeout(() => { router.push(href); setTimeout(() => main.classList.remove(exitClass), 100); }, SLIDE_DURATION - 20);
+    if (main) {
+      const direction = TAB_PATHS.indexOf(href) > TAB_PATHS.indexOf(pathname as TabPath) ? 1 : -1;
+      leavingTab.current = { snapshot: snapshotPage(main), direction, to: href };
+    }
+    router.push(href);
   }
 
   const iconWrapClass = "phone-menu-icon relative z-10 flex h-full min-w-0 flex-1 items-center justify-center";
   return (
     <>
       {/* Centered phone navigation bar. */}
-      {searchOpen && <div className="fixed z-[1000] lg:hidden" style={{ top: visualViewport.top, left: visualViewport.left, width: visualViewport.width || "100vw", height: visualViewport.height || "100dvh", background: "transparent", backdropFilter: "blur(3px) brightness(0.97)", WebkitBackdropFilter: "blur(3px) brightness(0.97)" }} onClick={closeSearch} />}
-      {searchOpen && (searchLoading || searchResults.length > 0 || searchQuery.trim()) && (
-        <div className="smoked-glass-surface fixed z-[1001] max-h-[55vh] w-[calc(100vw-2rem)] overflow-y-auto rounded-3xl border border-white/25 lg:hidden" style={{ right: "1rem", bottom: `calc(${searchBottom} + 3.6rem + 0.75rem)`, display: "flex", flexDirection: "column-reverse", background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" }}>
+      <div ref={snapshotHostRef} className="lg:hidden" />
+      <div className="phone-search-backdrop fixed inset-x-0 z-[1000] lg:hidden" data-open={searchOpen} onClick={closeSearch} aria-hidden="true" />
+      {(searchLoading || searchResults.length > 0 || searchQuery.trim()) && (
+        <div data-open={searchOpen} className="phone-search-results smoked-glass-surface fixed z-[1001] max-h-[55vh] w-[calc(100vw-2rem)] overflow-y-auto rounded-3xl border border-white/25 lg:hidden" style={{ right: "1rem", "--search-lift": searchLift, bottom: "calc(max(env(safe-area-inset-bottom) - 1rem, 0px) + 3.6rem + 0.75rem)", display: "flex", flexDirection: "column-reverse", background: "linear-gradient(145deg, rgba(8,20,20,0.48), rgba(5,15,15,0.62) 56%, rgba(3,10,10,0.54))", backdropFilter: "blur(24px) saturate(180%)", WebkitBackdropFilter: "blur(24px) saturate(180%)", boxShadow: "0 24px 70px rgba(0,0,0,0.28), 0 6px 22px rgba(0,0,0,0.14), inset 0 0 18px rgba(0,0,0,0.18)" } as CSSProperties}>
           {searchLoading && <p className="px-4 py-3 text-sm text-text-muted">Searching…</p>}
           {!searchLoading && searchQuery.trim() && !searchResults.length && <p className="px-4 py-3 text-sm text-text-muted">No results for “{searchQuery}”</p>}
           {!searchLoading && searchResults.map(result => (
@@ -351,8 +372,8 @@ export function MobileNav() {
         </div>
       )}
       <nav
-        className="fixed inset-x-0 z-[60] flex lg:hidden items-center justify-center px-5 pointer-events-none"
-        style={{ bottom: searchOpen ? searchBottom : 0, paddingBottom: searchOpen ? 0 : "calc(env(safe-area-inset-bottom) - 1rem)", paddingTop: searchOpen ? 0 : "1rem", zIndex: searchOpen ? 1002 : 60 }}
+        className="phone-menu fixed inset-x-0 bottom-0 z-[1002] flex items-center justify-center px-5 pt-4 pointer-events-none lg:hidden"
+        style={{ paddingBottom: "max(env(safe-area-inset-bottom) - 1rem, 0px)", transform: searchLift }}
       >
         <div
           className="phone-menu-bar relative flex h-[3.6rem] w-full max-w-[34rem] flex-none items-center overflow-hidden pointer-events-auto"
@@ -379,7 +400,7 @@ export function MobileNav() {
 
           <button
             className={iconWrapClass}
-            onClick={() => window.dispatchEvent(new Event("open-phone-stock-search"))}
+            onClick={openSearch}
             aria-label="Add stock"
           >
             <OptionalSvgIcon name="plus" className="h-6 w-6" colorClassName="text-[var(--phone-menu-icon)]" />
@@ -395,7 +416,7 @@ export function MobileNav() {
           <button className={iconWrapClass} onClick={() => navigateTo("/profile")} aria-label="Profile">
             <OptionalSvgIcon name="profile" selected={activeIndex === 4} className={activeIndex === 4 ? "h-6 w-6" : "h-5 w-5"} colorClassName="text-[var(--phone-menu-icon)]" />
           </button>
-          <div className="phone-menu-search-input absolute inset-0 z-20 flex items-center gap-2 px-2">
+          <div inert={!searchOpen} className="phone-menu-search-input absolute inset-0 z-20 flex items-center gap-2 px-2">
             <input ref={searchInputRef} value={searchQuery} onChange={event => setSearchQuery(event.target.value)} onKeyDown={event => { if (event.key === "Enter" && searchResults[0]) openStock(searchResults[0].symbol); }} placeholder="Search stocks…" className="min-w-0 flex-1 bg-transparent px-3 text-base text-text-primary outline-none placeholder:text-text-muted" style={{ fontSize: 16, caretColor: "var(--color-accent)" }} />
             <button type="button" aria-label="Close search" onClick={closeSearch} className="phone-menu-close"><OptionalSvgIcon name="close" className="h-5 w-5" color="var(--phone-menu-close-icon)" /></button>
           </div>

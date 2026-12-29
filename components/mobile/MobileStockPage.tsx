@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { MouseEvent } from "react";
 import { useRouter } from "next/navigation";
 
 import { AddToWatchlistButton } from "@/components/AddToWatchlistButton";
