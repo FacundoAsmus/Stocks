@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
-const GEMINI_MODEL = "gemini-3.5-flash";
-const GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
-const GEMINI_FALLBACK_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_FALLBACK_MODEL}:generateContent`;
+
+// Two or three models may be tried in one request, so allow for all their timeouts.
+export const maxDuration = 60;
+
+// Tried in order. All are on Google's free tier, where each model has its own
+// limits, so when one is used up the next can still answer.
+// thinkingLevel is only set where Google documents it for that model.
+const GEMINI_MODELS: { id: string; thinkingLevel?: "low" | "medium"; timeoutMs: number }[] = [
+  { id: "gemini-4-hydrogen", thinkingLevel: "medium", timeoutMs: 30000 },
+  { id: "gemini-3.8-flash", thinkingLevel: "low", timeoutMs: 15000 },
+  { id: "gemini-3.1-flash-lite", timeoutMs: 10000 },
+];
 
 export async function POST(req: NextRequest) {
   if (!GEMINI_API_KEY) {
@@ -63,70 +71,67 @@ Guidelines:
 `;
 
   const contents = [
-    { role: "user", parts: [{ text: systemInstruction }] },
-    { role: "model", parts: [{ text: "Understood. I'm ready to analyze this stock data professionally." }] },
     ...messages.map(m => ({
       role: m.role,
       parts: [{ text: m.text }],
     })),
   ];
 
-  const requestBody = JSON.stringify({
-    contents,
-    //tools: [{ google_search: {} }],
-    generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: 2048,
-      // Explicitly exclude the model's internal reasoning/thinking from the
-      // response. Without this, a thinking-capable model like this one can
-      // surface its scratch reasoning (e.g. "Wait, let's keep it simple...")
-      // either inline in the answer text or as a separate "thought" part —
-      // neither of which should ever reach the user.
-      thinkingConfig: { includeThoughts: false },
-    },
-  });
-
-  async function callGemini(url: string) {
-    return fetch(`${url}?key=${GEMINI_API_KEY}`, {
+  async function callGemini({ id, thinkingLevel, timeoutMs }: (typeof GEMINI_MODELS)[number]) {
+    return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${id}:generateContent?key=${GEMINI_API_KEY}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: requestBody,
-      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: systemInstruction }] },
+        contents,
+        generationConfig: {
+          // Thinking tokens count toward this cap, so leave room for the answer.
+          maxOutputTokens: 8192,
+          // Explicitly exclude the model's internal reasoning/thinking from the
+          // response. Without this, a thinking-capable model like this one can
+          // surface its scratch reasoning (e.g. "Wait, let's keep it simple...")
+          // either inline in the answer text or as a separate "thought" part —
+          // neither of which should ever reach the user.
+          thinkingConfig: { includeThoughts: false, ...(thinkingLevel && { thinkingLevel }) },
+        },
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   }
 
-  try {
-    let res = await callGemini(GEMINI_URL);
+  let lastError = "Request failed";
+  for (const model of GEMINI_MODELS) {
+    try {
+      const res = await callGemini(model);
+      if (!res.ok) {
+        const err = await res.text();
+        console.error(`Gemini error (${model.id}):`, err);
+        lastError = `Gemini error: ${res.status} — ${err.slice(0, 200)}`;
+        continue;
+      }
 
-    // Retry with fallback model if primary is unavailable or rate-limited
-    if (res.status === 404 || res.status === 429|| res.status === 503) {
-      res = await callGemini(GEMINI_FALLBACK_URL);
+      const data = await res.json() as {
+        candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
+      };
+
+      // Defensive, even with thinkingConfig.includeThoughts: false above: join
+      // every non-thought text part rather than assuming the answer is always
+      // exactly parts[0] — if the API ever returns more than one part, taking
+      // only the first could silently show reasoning instead of the answer,
+      // or truncate a real multi-part answer.
+      const text = (data.candidates?.[0]?.content?.parts ?? [])
+        .filter(p => !p.thought && p.text)
+        .map(p => p.text)
+        .join("")
+        .trim();
+      if (text) return NextResponse.json({ text, model: model.id });
+      console.error(`Gemini returned no text (${model.id})`);
+      lastError = "Gemini returned an empty answer";
+    } catch (e) {
+      console.error(`AI chat error (${model.id}):`, e);
+      lastError = "Request failed";
     }
-
-    if (!res.ok) {
-      const err = await res.text();
-      console.error("Gemini error:", err);
-      return NextResponse.json({ error: `Gemini error: ${res.status} — ${err.slice(0, 200)}` }, { status: 502 });
-    }
-
-    const data = await res.json() as {
-      candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[];
-    };
-
-    // Defensive, even with thinkingConfig.includeThoughts: false above: join
-    // every non-thought text part rather than assuming the answer is always
-    // exactly parts[0] — if the API ever returns more than one part, taking
-    // only the first could silently show reasoning instead of the answer,
-    // or truncate a real multi-part answer.
-    const parts = data.candidates?.[0]?.content?.parts ?? [];
-    const text = parts
-      .filter(p => !p.thought && p.text)
-      .map(p => p.text)
-      .join("")
-      .trim();
-    return NextResponse.json({ text });
-  } catch (e) {
-    console.error("AI chat error:", e);
-    return NextResponse.json({ error: "Request failed" }, { status: 500 });
   }
+
+  return NextResponse.json({ error: lastError }, { status: 502 });
 }
